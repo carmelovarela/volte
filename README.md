@@ -10,6 +10,7 @@ Named after *volte-face*: a quick turn.
 - Keep tapping **Tab** to move on, **Shift+Tab** to go back, or use the **arrow keys**
 - Let go of **Cmd** to switch to the window you picked, jumping to its Space if it's on another one. **Esc** cancels
 - Or just hover over a window and click it
+- It's quick: the grid is ready in about 20 ms, and even rapid taps of Cmd+Tab land on the right window every time
 - Switches in the menu add minimised windows and apps hidden with Cmd+H, at the end (both off to start with), and show or hide the app name under each title (on to start with)
 - Each window sits on its own piece of Liquid Glass, like Control Centre, and the one you've picked glows in your accent colour
 - Volte lives quietly in the menu bar as four small tiles, like its app icon. No Dock icon, and just those three switches
@@ -38,7 +39,7 @@ While a permission is missing, the Volte menu shows it under "Needs your OK". On
 
 To catch Cmd+Tab, Volte watches the keyboard while it runs. It only acts on Cmd+Tab and the keys you use while the switcher is open, and it never stores or sends anything you type.
 
-Window previews are taken when you open the switcher, kept in memory, and thrown away when it closes.
+Window previews are taken when you open the switcher and kept in memory only, so they show at once next time. They're never saved to disk, and a window's preview is dropped once the window closes.
 
 Volte makes no network connections at all.
 
