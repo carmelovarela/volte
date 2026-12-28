@@ -13,6 +13,9 @@ private func _AXUIElementCreateWithRemoteToken(_ token: CFData) -> Unmanaged<AXU
 
 /// Small helpers over the accessibility API.
 enum AX {
+    /// How long to wait for an app to answer before giving up on it. Busy apps must never hold up the switcher.
+    static let timeout: Float = 0.15
+
     /// Finds a window's accessibility element even when it's on another Space, by trying the
     /// app's element IDs in turn. Slower than the window list, so only used when that misses.
     static func windowAnywhere(pid: pid_t, id: CGWindowID) -> AXUIElement? {
@@ -30,8 +33,13 @@ enum AX {
         }
         for elementID: UInt64 in 0..<limit where found.count < ids.count {
             token.withUnsafeMutableBytes { $0.storeBytes(of: elementID, toByteOffset: 12, as: UInt64.self) }
-            guard let element = _AXUIElementCreateWithRemoteToken(token as CFData)?.takeRetainedValue(),
-                  string(element, kAXRoleAttribute) == kAXWindowRole,
+            guard let element = _AXUIElementCreateWithRemoteToken(token as CFData)?.takeRetainedValue() else { continue }
+            AXUIElementSetMessagingTimeout(element, timeout)
+            var role: CFTypeRef?
+            let result = AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role)
+            // The app stopped answering: give up rather than wait on every remaining ID.
+            if result == .cannotComplete { break }
+            guard result == .success, role as? String == kAXWindowRole,
                   let id = windowID(element), ids.contains(id), found[id] == nil else { continue }
             found[id] = element
         }
@@ -44,10 +52,24 @@ enum AX {
         return subrole == kAXStandardWindowSubrole || subrole == kAXDialogSubrole
     }
 
-    static func windows(of app: AXUIElement) -> [AXUIElement] {
+    static func windows(of app: AXUIElement) -> [AXUIElement] { windowsIfAnswered(of: app) ?? [] }
+
+    /// The app's windows, or nil if it didn't answer in time.
+    static func windowsIfAnswered(of app: AXUIElement) -> [AXUIElement]? {
         var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) == .success else { return [] }
-        return value as? [AXUIElement] ?? []
+        switch AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) {
+        case .success: return value as? [AXUIElement] ?? []
+        case .cannotComplete: return nil
+        default: return []
+        }
+    }
+
+    static func frame(_ element: AXUIElement) -> CGRect {
+        var position = CGPoint.zero, size = CGSize.zero
+        var value: CFTypeRef?
+        if AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &value) == .success, let value { AXValueGetValue(value as! AXValue, .cgPoint, &position) }
+        if AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &value) == .success, let value { AXValueGetValue(value as! AXValue, .cgSize, &size) }
+        return CGRect(origin: position, size: size)
     }
 
     static func windowID(_ element: AXUIElement) -> CGWindowID? {

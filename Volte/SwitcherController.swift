@@ -25,6 +25,15 @@ final class SwitcherController: ObservableObject {
     private var watchdog: Timer?
     private var openedAt = Date()
     private var mouseAtOpen = NSPoint.zero
+    /// Recent previews by window, so a quick second Cmd+Tab shows pictures at once while fresh ones load.
+    private var previewCache: [CGWindowID: NSImage] = [:]
+    private var previewTask: Task<Void, Never>?
+    /// Cmd+Tab presses that came while a quick switch was still being made. Replayed once it's done.
+    private var queuedSteps = 0
+    private var switching = false
+    /// The window Volte switched to last, and when. The window server can take a moment to put it in
+    /// front, so for a short while it counts as the front window whatever the list says.
+    private var lastSwitch: (id: CGWindowID, at: Date)?
 
     /// The panel is on screen (the window list has loaded).
     var isShown: Bool { isOpen && panel?.isVisible == true }
@@ -48,12 +57,19 @@ final class SwitcherController: ObservableObject {
         let current = session
         startWatchdog()
         Task { @MainActor in
+            // A switch still being made would leave the old window in front: wait for it, briefly.
+            let waitStart = Date()
+            while self.switching, Date().timeIntervalSince(waitStart) < 0.3 { try? await Task.sleep(for: .milliseconds(5)) }
             let t0 = Date()
-            let found = await WindowSource.windows()
+            var found = await WindowSource.windows()
+            if let last = self.lastSwitch, Date().timeIntervalSince(last.at) < 1.5,
+               let index = found.firstIndex(where: { $0.id == last.id && $0.place == .here }), index > 0 {
+                found.insert(found.remove(at: index), at: 0)
+            }
             log.notice("listed \(found.count, privacy: .public) windows in \(Int(Date().timeIntervalSince(t0) * 1000), privacy: .public) ms, open \(self.isOpen, privacy: .public), pendingCommit \(self.pendingCommit, privacy: .public)")
             guard self.isOpen, self.session == current else { return }
             self.windows = found
-            self.previews = [:]
+            self.previews = self.previewCache.filter { id, _ in found.contains { $0.id == id } }
             self.loaded = true
             // Start on the window behind the front one, like Cmd+Tab.
             self.selected = found.isEmpty ? 0 : Self.wrap(self.pendingSteps, found.count)
@@ -66,8 +82,8 @@ final class SwitcherController: ObservableObject {
     func step(_ delta: Int) {
         guard isOpen else { return }
         guard loaded else {
-            // After an early Cmd release the switch is already decided; later Tabs don't count.
-            if !pendingCommit { pendingSteps += delta }
+            // After an early Cmd release the switch is already decided; a new Cmd+Tab waits for it.
+            if pendingCommit { queuedSteps += delta } else { pendingSteps += delta }
             return
         }
         guard !windows.isEmpty else { return }
@@ -98,8 +114,27 @@ final class SwitcherController: ObservableObject {
         guard loaded else { pendingCommit = true; return }
         let target = windows.indices.contains(selected) ? windows[selected] : nil
         close()
+        guard let target else { replayQueued(); return }
         // Accessibility calls can be slow when the target app is busy, so keep them off the main thread.
-        if let target { DispatchQueue.global(qos: .userInteractive).async { WindowActivator.activate(target) } }
+        // One switch at a time, in order, so a slow one can't land after a later one.
+        switching = true
+        lastSwitch = (target.id, Date())
+        Self.activation.async {
+            WindowActivator.activate(target)
+            DispatchQueue.main.async { MainActor.assumeIsolated { self.switching = false; self.replayQueued() } }
+        }
+    }
+
+    private static let activation = DispatchQueue(label: "volte.activation", qos: .userInteractive)
+
+    /// Opens again for a Cmd+Tab that came in while the last switch was being made, so no press is lost.
+    private func replayQueued() {
+        guard queuedSteps != 0, !isOpen else { return }
+        let steps = queuedSteps
+        queuedSteps = 0
+        open(backwards: steps < 0, heldTrigger: true)
+        if abs(steps) > 1 { pendingSteps = steps }
+        reconcileTrigger()
     }
 
     func pick(_ index: Int) {
@@ -116,6 +151,8 @@ final class SwitcherController: ObservableObject {
         watchdog?.invalidate()
         watchdog = nil
         panel?.orderOut(nil)
+        previewTask?.cancel()
+        previewTask = nil
         windows = []
         previews = [:]
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
@@ -129,7 +166,7 @@ final class SwitcherController: ObservableObject {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.reconcileTrigger()
-                if self.isOpen, !self.loaded, Date().timeIntervalSince(self.openedAt) > 2 {
+                if self.isOpen, !self.loaded, Date().timeIntervalSince(self.openedAt) > 0.8 {
                     log.notice("window list timed out")
                     self.cancel()
                 }
@@ -138,11 +175,22 @@ final class SwitcherController: ObservableObject {
     }
 
     private func loadPreviews(for current: Int) {
-        for window in windows {
-            Task { @MainActor in
-                guard let image = await WindowSource.preview(of: window), self.session == current else { return }
-                self.previews[window.id] = image
+        let shown = windows
+        previewTask = Task { @MainActor in
+            let content = shown.contains { $0.place == .here } ? await WindowSource.shareableContent() : nil
+            await withTaskGroup(of: (CGWindowID, NSImage?).self) { group in
+                for window in shown {
+                    group.addTask { (window.id, await WindowSource.preview(of: window, content: content)) }
+                }
+                for await (id, image) in group {
+                    guard let image, !Task.isCancelled else { continue }
+                    self.previewCache[id] = image
+                    if self.session == current { self.previews[id] = image }
+                }
             }
+            // Forget pictures of windows that have gone.
+            let ids = Set(shown.map(\.id))
+            self.previewCache = self.previewCache.filter { ids.contains($0.key) }
         }
     }
 
@@ -175,6 +223,7 @@ final class SwitcherController: ObservableObject {
         }
     }
 
+    #if DEBUG
     /// Testing aid: saves what the panel looks like on screen, with the desktop around it, glass included.
     func snapshotPanel(to url: URL) async {
         guard let panel, panel.isVisible, let screen = panel.screen ?? NSScreen.main else { log.notice("snapshot: no panel"); return }
@@ -199,6 +248,8 @@ final class SwitcherController: ObservableObject {
             log.notice("snapshot: failed \(error.localizedDescription, privacy: .public)")
         }
     }
+
+    #endif
 
     private static func wrap(_ value: Int, _ count: Int) -> Int {
         ((value % count) + count) % count

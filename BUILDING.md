@@ -12,9 +12,11 @@ For people who want to build Volte themselves or work on it. To just use it, see
 ```bash
 git clone https://github.com/carmelovarela/volte.git
 cd volte
-xcodebuild -project Volte.xcodeproj -scheme Volte -configuration Debug -derivedDataPath build -allowProvisioningUpdates build
-open build/Build/Products/Debug/Volte.app
+xcodebuild -project Volte.xcodeproj -scheme Volte -configuration Release -derivedDataPath build -allowProvisioningUpdates build
+open build/Build/Products/Release/Volte.app
 ```
+
+Use the Release build day to day: it's faster, and it leaves out the testing aids below. For working on Volte, build with `-configuration Debug` instead and open `build/Build/Products/Debug/Volte.app`.
 
 Using your own Apple ID: add `DEVELOPMENT_TEAM=<your team ID>` to the build line, or pick your team in Xcode under the Volte target's Signing & Capabilities.
 
@@ -28,15 +30,17 @@ This builds a Release copy and zips it as `dist/Volte.zip`, ready to attach to a
 
 ## Testing aids
 
-Launch arguments:
+Debug builds only. Launch arguments:
 
 - `--show-switcher` opens the switcher at launch
 - `--snapshot <path>` saves a picture of the open switcher, with the desktop around it, two seconds later
-- `--list-windows` prints each window the switcher would show and where it is (here, other Space, minimised, hidden), with whether each one gets a preview, then quits
+- `--list-windows` prints how long listing windows takes (once cold, then three times warm) and each window the switcher would show and where it is (here, other Space, minimised, hidden), with whether each one gets a preview, then quits
 - `--print-menu` prints the menu bar menu as it would look now, then quits
 - `--switch-other-space` switches to the first window on another Space, the same way Cmd+Tab does, and prints the Spaces before and after
 
-Run these two on the binary inside the app, `build/Build/Products/Debug/Volte.app/Contents/MacOS/Volte`. They work while another copy of Volte is running
+Run `--list-windows`, `--print-menu` and `--switch-other-space` on the binary inside the app, `build/Build/Products/Debug/Volte.app/Contents/MacOS/Volte`. They work while another copy of Volte is running.
+
+Volte's log (`log stream --predicate 'subsystem == "com.carmelovarela.volte"'`) times every listing step by step, and notes when macOS switches the keyboard hook off.
 
 ```bash
 open build/Build/Products/Debug/Volte.app --args --show-switcher --snapshot /tmp/volte.png

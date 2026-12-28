@@ -10,15 +10,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Testing aids exist only in Debug builds, so the copy you use day to day can't be made to list
+        // window titles, save pictures or write files by another program launching it.
+        #if DEBUG
         // For testing: `--list-windows` prints what the switcher would show, then quits.
         if CommandLine.arguments.contains("--list-windows") {
             Task { @MainActor in
                 print("current Spaces: \(Spaces.currentSpaceIDs().sorted()); \(Spaces.report)")
                 let t0 = Date()
                 let listed = await WindowSource.windows()
-                print("listed in \(Int(Date().timeIntervalSince(t0) * 1000)) ms")
+                print("listed in \(Int(Date().timeIntervalSince(t0) * 1000)) ms (first time, cold)")
+                for _ in 1...3 {
+                    let t1 = Date()
+                    _ = await WindowSource.windows()
+                    print("listed again in \(Int(Date().timeIntervalSince(t1) * 1000)) ms")
+                }
+                let content = await WindowSource.shareableContent()
                 for w in listed {
-                    let sc = await WindowSource.preview(of: w) != nil
+                    let sc = await WindowSource.preview(of: w, content: content) != nil
                     let image = Spaces.capture(window: w.id)
                     let direct = image.map { "\($0.width)x\($0.height)" } ?? "none"
                     if let image, w.place != .here, let out = ProcessInfo.processInfo.environment["VOLTE_PROBE_DIR"] {
@@ -37,7 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { @MainActor in
                 guard let target = await WindowSource.windows().first(where: { $0.place == .otherSpace }) else { print("no window on another Space"); exit(0) }
                 print("before: \(Spaces.currentSpaceIDs().sorted()); switching to \(target.appName) \(target.title) on \(Spaces.spaces(of: target.id).sorted())")
-                print("preview: \(await WindowSource.preview(of: target).map { "\($0.size)" } ?? "none")")
+                print("preview: \(await WindowSource.preview(of: target, content: nil).map { "\($0.size)" } ?? "none")")
                 WindowActivator.activate(target)
                 try? await Task.sleep(for: .seconds(1.5))
                 print("after: \(Spaces.currentSpaceIDs().sorted())")
@@ -54,6 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             exit(0)
         }
+        #endif
         // One copy only: two would both install keyboard taps.
         let others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
             .filter { $0 != NSRunningApplication.current }
@@ -70,6 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         startHotkeyWhenAllowed()
 
+        #if DEBUG
         // For testing: `open Volte.app --args --show-switcher` opens the switcher at launch.
         if CommandLine.arguments.contains("--show-switcher") { showSwitcher() }
         // For testing: `--snapshot <path>` also saves a picture of the open panel after 2 s.
@@ -79,6 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 Task { await controller.snapshotPanel(to: URL(fileURLWithPath: path)) }
             }
         }
+        #endif
     }
 
     /// The event tap needs Accessibility. Start it once granted, and remove it if Accessibility is
@@ -94,6 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let trusted = Permissions.accessibility
         if trusted && !hotkey.isRunning { hotkey.start() }
         if !trusted && hotkey.isRunning { hotkey.stop(); controller.cancel() }
+        if trusted { hotkey.ensureEnabled() }
     }
 
     /// The menu: Open switcher, the three switches, permission lines only while one is missing, Quit.

@@ -15,6 +15,13 @@ final class HotkeyMonitor {
 
     var isRunning: Bool { tap != nil }
 
+    /// Turns the tap back on if macOS switched it off and the notice was missed.
+    func ensureEnabled() {
+        guard let tap, !CGEvent.tapIsEnabled(tap: tap) else { return }
+        log.notice("keyboard hook found off; switching it back on")
+        CGEvent.tapEnable(tap: tap, enable: true)
+    }
+
     @discardableResult
     func start() -> Bool {
         guard tap == nil else { return true }
@@ -50,6 +57,7 @@ final class HotkeyMonitor {
 
     private func handle(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            log.notice("keyboard hook was switched off by macOS (\(type == .tapDisabledByTimeout ? "timeout" : "user input", privacy: .public)); switching it back on")
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             // A Cmd release may have been missed while the tap was off.
             DispatchQueue.main.async { [controller] in MainActor.assumeIsolated { controller.reconcileTrigger() } }

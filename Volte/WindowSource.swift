@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import ScreenCaptureKit
+import os
 
 /// One window the switcher can show.
 struct SwitcherWindow: Identifiable {
@@ -11,7 +12,6 @@ struct SwitcherWindow: Identifiable {
     let icon: NSImage?
     let frame: CGRect
     let place: Place
-    let scWindow: SCWindow?
 
     /// Where the window is: on screen now, on another Space, minimised, or in a hidden app.
     enum Place { case here, otherSpace, minimised, hidden }
@@ -33,37 +33,56 @@ enum Settings {
 /// Order: the current Space front to back, then other Spaces, then (when switched on in the menu)
 /// minimised windows and windows of hidden apps.
 enum WindowSource {
+    /// Whether each window seen so far is a real window (true) or a helper strip (false).
+    private static let verdicts = OSAllocatedUnfairLock(initialState: [CGWindowID: Bool]())
+
     static func windows() async -> [SwitcherWindow] {
+        let t0 = Date()
         let ownPID = ProcessInfo.processInfo.processIdentifier
         let showMinimised = Settings.showMinimised, showHidden = Settings.showHidden
-        // ScreenCaptureKit only helps with Screen Recording; without it, skip the call entirely.
-        let content = Permissions.screenRecording ? try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false) : nil
-        var scByID: [CGWindowID: SCWindow] = [:]
-        for w in content?.windows ?? [] { scByID[w.windowID] = w }
+        let titlesVisible = Permissions.screenRecording
 
         var candidates: [SwitcherWindow] = []
         var here: [SwitcherWindow] = [], elsewhere: [SwitcherWindow] = [], minimised: [SwitcherWindow] = [], hidden: [SwitcherWindow] = []
         var axCache: [pid_t: [AXUIElement]] = [:]
+        // Apps that didn't answer the accessibility API in time (busy or hung): never wait on them again this time.
+        var unresponsive = Set<pid_t>()
 
         // Minimised windows: only the accessibility API knows which windows are minimised.
-        var minimisedIDs = Set<CGWindowID>()
-        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular && app.processIdentifier != ownPID && !app.isHidden {
-            let axApp = AXUIElementCreateApplication(app.processIdentifier)
-            AXUIElementSetMessagingTimeout(axApp, 0.15)
-            let elements = AX.windows(of: axApp)
-            axCache[app.processIdentifier] = elements
-            for element in elements where AX.bool(element, kAXMinimizedAttribute) {
-                guard let id = AX.windowID(element) else { continue }
-                minimisedIDs.insert(id)
-                if showMinimised {
-                    let sc = scByID[id]
-                    let title = AX.string(element, kAXTitleAttribute) ?? sc?.title ?? ""
-                    minimised.append(make(id: id, app: app, title: title, frame: sc?.frame ?? .zero, place: .minimised, sc: sc))
+        // Each app answers on its own, so ask them all at once.
+        let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && $0.processIdentifier != ownPID && !$0.isHidden }
+        struct Answer { var elements: [AXUIElement]?; var minimised: [(id: CGWindowID, title: String, frame: CGRect)] = [] }
+        var answers = [Answer](repeating: Answer(), count: apps.count)
+        answers.withUnsafeMutableBufferPointer { buffer in
+            let out = buffer
+            DispatchQueue.concurrentPerform(iterations: apps.count) { i in
+                let axApp = AXUIElementCreateApplication(apps[i].processIdentifier)
+                AXUIElementSetMessagingTimeout(axApp, AX.timeout)
+                var answer = Answer(elements: AX.windowsIfAnswered(of: axApp))
+                for element in answer.elements ?? [] where AX.bool(element, kAXMinimizedAttribute) {
+                    guard let id = AX.windowID(element) else { continue }
+                    answer.minimised.append((id, showMinimised ? AX.string(element, kAXTitleAttribute) ?? "" : "", showMinimised ? AX.frame(element) : .zero))
                 }
+                out[i] = answer
             }
         }
+        var minimisedIDs = Set<CGWindowID>()
+        for (app, answer) in zip(apps, answers) {
+            guard let elements = answer.elements else { unresponsive.insert(app.processIdentifier); continue }
+            axCache[app.processIdentifier] = elements
+            for m in answer.minimised {
+                minimisedIDs.insert(m.id)
+                if showMinimised { minimised.append(make(id: m.id, app: app, title: m.title, frame: m.frame, place: .minimised)) }
+            }
+        }
+        let axDone = Date()
 
-        // Every other window, front to back: CGWindowList gives the true order.
+        // Front to back for the windows on screen: only the on-screen list is in that order.
+        var depth: [CGWindowID: Int] = [:]
+        let onScreen = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        for (i, entry) in onScreen.enumerated() { if let id = entry[kCGWindowNumber as String] as? CGWindowID { depth[id] = i } }
+
+        // Every other window, including those on other Spaces.
         let currentSpaces = Spaces.currentSpaceIDs()
         let info = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
         for entry in info {
@@ -76,15 +95,14 @@ enum WindowSource {
                   (entry[kCGWindowAlpha as String] as? Double ?? 1) > 0,
                   let app = NSRunningApplication(processIdentifier: pid), app.activationPolicy == .regular
             else { continue }
-            let onScreen = entry[kCGWindowIsOnscreen as String] as? Bool ?? false
-            let sc = scByID[id]
-            var title = sc?.title ?? (entry[kCGWindowName as String] as? String) ?? ""
+            let isOnScreen = entry[kCGWindowIsOnscreen as String] as? Bool ?? false
+            var title = (entry[kCGWindowName as String] as? String) ?? ""
 
             let place: SwitcherWindow.Place
             if app.isHidden {
                 guard showHidden else { continue }
                 place = .hidden
-            } else if onScreen {
+            } else if isOnScreen {
                 place = .here
             } else {
                 // Off screen and not minimised: keep it only if it sits on a Space that isn't showing.
@@ -94,28 +112,32 @@ enum WindowSource {
             }
             // Without Screen Recording the window server hides titles; the accessibility API still has them
             // for windows on this Space.
-            if title.isEmpty, place == .here { title = axTitle(of: id, pid: pid, cache: &axCache) ?? "" }
+            if title.isEmpty, place == .here, !unresponsive.contains(pid) { title = axTitle(of: id, pid: pid, cache: &axCache) ?? "" }
             // Apps keep untitled helper windows off screen; with titles available, skip those.
-            if place != .here, title.isEmpty, Permissions.screenRecording { continue }
-            candidates.append(make(id: id, app: app, title: title, frame: bounds, place: place, sc: sc))
+            if place != .here, title.isEmpty, titlesVisible { continue }
+            candidates.append(make(id: id, app: app, title: title, frame: bounds, place: place))
         }
+        let cgDone = Date()
 
         // Keep only real windows. The window server also lists things like the button strip at the top
         // of a full-screen app; the accessibility API tells them apart. Windows the app's own list
-        // already has are fine; the rest are looked up one app at a time.
-        var listed = Set<CGWindowID>()
-        for elements in axCache.values { for e in elements where AX.isSwitchable(e) { if let id = AX.windowID(e) { listed.insert(id) } } }
+        // already has are fine; the rest are looked up one app at a time, skipping apps that didn't answer.
+        // A window's kind never changes, so earlier answers are remembered.
+        var known = verdicts.withLock { $0 }
+        for elements in axCache.values { for e in elements { if let id = AX.windowID(e), known[id] == nil { known[id] = AX.isSwitchable(e) } } }
         var unlisted: [pid_t: Set<CGWindowID>] = [:]
-        for w in candidates where !listed.contains(w.id) { unlisted[w.pid, default: []].insert(w.id) }
-        var rejected = Set<CGWindowID>()
-        let scanStart = Date()
+        for w in candidates where known[w.id] == nil && !unresponsive.contains(w.pid) { unlisted[w.pid, default: []].insert(w.id) }
         for (pid, ids) in unlisted {
             let found = AX.scan(pid: pid, for: ids)
-            // If the app doesn't answer at all, keep its windows rather than lose them.
+            // If the app doesn't answer at all, keep its windows rather than lose them (and ask again next time).
             guard !found.isEmpty else { continue }
-            for id in ids where !(found[id].map(AX.isSwitchable) ?? false) { rejected.insert(id) }
+            for id in ids { known[id] = found[id].map(AX.isSwitchable) ?? false }
         }
-        log.notice("checked \(unlisted.count, privacy: .public) apps' unlisted windows in \(Int(Date().timeIntervalSince(scanStart) * 1000), privacy: .public) ms")
+        let rejected = Set(candidates.filter { known[$0.id] == false }.map(\.id))
+        // Remember only windows that still exist.
+        let live = Set(info.compactMap { $0[kCGWindowNumber as String] as? CGWindowID })
+        let keep = known.filter { live.contains($0.key) }
+        verdicts.withLock { $0 = keep }
         for window in candidates where !rejected.contains(window.id) {
             switch window.place {
             case .here: here.append(window)
@@ -124,41 +146,61 @@ enum WindowSource {
             case .minimised: break
             }
         }
+        here.sort { (depth[$0.id] ?? .max) < (depth[$1.id] ?? .max) }
+        let ms = { (a: Date, b: Date) in Int(b.timeIntervalSince(a) * 1000) }
+        log.notice("listing took \(ms(t0, Date()), privacy: .public) ms: accessibility \(ms(t0, axDone), privacy: .public), window server \(ms(axDone, cgDone), privacy: .public), check of \(unlisted.count, privacy: .public) apps \(ms(cgDone, Date()), privacy: .public); \(unresponsive.count, privacy: .public) apps didn't answer")
         return here + elsewhere + minimised + hidden
     }
 
     private static func axTitle(of id: CGWindowID, pid: pid_t, cache: inout [pid_t: [AXUIElement]]) -> String? {
         if cache[pid] == nil {
             let app = AXUIElementCreateApplication(pid)
-            AXUIElementSetMessagingTimeout(app, 0.15)
-            cache[pid] = AX.windows(of: app)
+            AXUIElementSetMessagingTimeout(app, AX.timeout)
+            cache[pid] = AX.windowsIfAnswered(of: app) ?? []
         }
         return cache[pid]?.first { AX.windowID($0) == id }.flatMap { AX.string($0, kAXTitleAttribute) }
     }
 
-    private static func make(id: CGWindowID, app: NSRunningApplication, title: String, frame: CGRect, place: SwitcherWindow.Place, sc: SCWindow?) -> SwitcherWindow {
+    private static func make(id: CGWindowID, app: NSRunningApplication, title: String, frame: CGRect, place: SwitcherWindow.Place) -> SwitcherWindow {
         let appName = app.localizedName ?? "App"
         return SwitcherWindow(id: id, pid: app.processIdentifier, title: title.isEmpty ? appName : title,
-                              appName: appName, icon: app.icon, frame: frame, place: place, scWindow: sc)
+                              appName: appName, icon: app.icon, frame: frame, place: place)
+    }
+
+    /// What ScreenCaptureKit can capture, fetched once per open and only for previews, after the panel is up.
+    static func shareableContent() async -> SCShareableContent? {
+        guard Permissions.screenRecording else { return nil }
+        return try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
     }
 
     /// A small preview of one window, or nil without Screen Recording (or for minimised windows).
     /// ScreenCaptureKit can't see windows on other Spaces, so those come from the window server.
-    static func preview(of window: SwitcherWindow, maxWidth: CGFloat = 220) async -> NSImage? {
-        guard window.place == .here || window.place == .otherSpace, window.frame.width > 0, Permissions.screenRecording else { return nil }
-        if window.place == .here, let sc = window.scWindow {
-            let scale = min(1, maxWidth / window.frame.width) * 2
+    static func preview(of window: SwitcherWindow, content: SCShareableContent?, maxWidth: CGFloat = 220) async -> NSImage? {
+        guard window.place == .here || window.place == .otherSpace, window.frame.width > 0 else { return nil }
+        let scale = min(1, maxWidth / window.frame.width) * 2
+        let width = max(1, Int(window.frame.width * scale)), height = max(1, Int(window.frame.height * scale))
+        if window.place == .here, let sc = content?.windows.first(where: { $0.windowID == window.id }) {
             let config = SCStreamConfiguration()
-            config.width = max(1, Int(window.frame.width * scale))
-            config.height = max(1, Int(window.frame.height * scale))
+            config.width = width
+            config.height = height
             config.showsCursor = false
             let filter = SCContentFilter(desktopIndependentWindow: sc)
             if let cg = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config) {
                 return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
             }
         }
-        guard let cg = Spaces.capture(window: window.id) else { return nil }
+        guard !Task.isCancelled, let full = Spaces.capture(window: window.id) else { return nil }
+        // The window server gives the window at full size; shrink it here, off the main thread.
+        let cg = downscaled(full, width: width, height: height) ?? full
         return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
     }
 
+    private static func downscaled(_ image: CGImage, width: Int, height: Int) -> CGImage? {
+        guard image.width > width, let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                                            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                                            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue) else { return nil }
+        context.interpolationQuality = .medium
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return context.makeImage()
+    }
 }
