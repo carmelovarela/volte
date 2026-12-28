@@ -12,9 +12,9 @@ Named after *volte-face*: a quick turn.
 - Or just hover over a window and click it
 - Switches in the menu add minimised windows and apps hidden with Cmd+H, at the end (both off to start with), and show or hide the app name under each title (on to start with)
 - Each window sits on its own piece of Liquid Glass, like Control Centre, and the one you've picked glows in your accent colour
-- Volte lives quietly in the menu bar as **V**. No Dock icon, and just those three switches
+- Volte lives quietly in the menu bar as four small tiles, like its app icon. No Dock icon, and just those three switches
 
-While Volte is running it takes over Cmd+Tab. Quit it from the **V** menu and the normal Mac switcher is back.
+While Volte is running it takes over Cmd+Tab. Quit it from the Volte menu and the normal Mac switcher is back.
 
 ## Requirements
 
@@ -25,14 +25,14 @@ While Volte is running it takes over Cmd+Tab. Quit it from the **V** menu and th
 1. [Download Volte](https://github.com/carmelovarela/volte/releases/latest/download/Volte.zip) and open the zip.
 2. Drag **Volte** into your **Applications** folder, then open it.
 3. The first time, macOS says it can't check Volte for malicious software, because it isn't from the App Store or a registered developer. Click **Done**, then go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to Volte. You only need to do this once.
-4. Volte asks for two permissions. Grant both in System Settings, or from the **V** menu:
+4. Volte asks for two permissions. Grant both in System Settings, or from the Volte menu:
    - **Accessibility**, so it can catch Cmd+Tab and bring the window you pick to the front. On macOS 27.3 this appears as *Device Control and Data Access*.
    - **Screen Recording**, for the window previews. Without it Volte still works, with app icons instead of previews.
 5. To have Volte start with your Mac, go to **System Settings → General → Login Items & Extensions**, click **+** under "Open at Login" and choose Volte.
 
-The **V** menu says "Cmd+Tab is on" when everything is set.
+The Volte menu says "Cmd+Tab is on" when everything is set.
 
-**To remove Volte,** quit it from the **V** menu, take it out of Login Items and move it from Applications to the Bin.
+**To remove Volte,** quit it from the Volte menu, take it out of Login Items and move it from Applications to the Bin.
 
 ## Privacy
 
