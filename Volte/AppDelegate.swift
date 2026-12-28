@@ -37,6 +37,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // For testing: `open Volte.app --args --show-switcher` opens the switcher at launch.
         if CommandLine.arguments.contains("--show-switcher") { showSwitcher() }
+        // For testing: `--snapshot <path>` also saves a picture of the open panel after 2 s.
+        if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLine.arguments.count {
+            let path = CommandLine.arguments[i + 1]
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [controller] in
+                Task { await controller.snapshotPanel(to: URL(fileURLWithPath: path)) }
+            }
+        }
     }
 
     /// The event tap needs Accessibility; keep trying until it is granted.
@@ -51,7 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func refreshItems() {
-        shortcutItem.title = hotkey.isRunning ? "Option+Tab is on" : "Option+Tab waits for Accessibility"
+        shortcutItem.title = hotkey.isRunning ? "Cmd+Tab is on" : "Cmd+Tab waits for Accessibility"
         accessibilityItem.title = Permissions.accessibility ? "Accessibility: granted" : "Grant Accessibility…"
         screenItem.title = Permissions.screenRecording ? "Screen Recording: granted" : "Grant Screen Recording… (for previews)"
     }

@@ -1,12 +1,12 @@
 import AppKit
 
-/// Watches the keyboard for the switcher shortcut (Option+Tab for v1) through an event tap.
+/// Watches the keyboard for the switcher shortcut (Cmd+Tab) through an event tap.
 /// Needs Accessibility. Swallows the keys it uses so the frontmost app never sees them.
 final class HotkeyMonitor {
     private var tap: CFMachPort?
     private let controller: SwitcherController
     /// The held modifier that opens the switcher; releasing it switches.
-    private let trigger: CGEventFlags = .maskAlternate
+    private let trigger: CGEventFlags = .maskCommand
 
     init(controller: SwitcherController) { self.controller = controller }
 
@@ -48,7 +48,7 @@ final class HotkeyMonitor {
                 return Unmanaged.passUnretained(event)
 
             case .keyDown:
-                let triggerOnly = flags.contains(trigger) && !flags.contains(.maskCommand) && !flags.contains(.maskControl)
+                let triggerOnly = flags.contains(trigger) && !flags.contains(.maskAlternate) && !flags.contains(.maskControl)
                 if key == Key.tab && triggerOnly {
                     let back = flags.contains(.maskShift)
                     isOpen ? controller.step(back ? -1 : 1) : controller.open(backwards: back)
