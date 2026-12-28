@@ -64,46 +64,49 @@ private struct WindowTile: View {
         return 0.16 + 0.14 * Settings.glassFrost + 0.4 * Settings.glassDarkness
     }
 
+    /// The Size slider's scale; every measurement in the tile follows it.
+    private let s = SwitcherController.scale
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 10 * s) {
             ZStack {
-                RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.black.opacity(0.18))
+                RoundedRectangle(cornerRadius: 18 * s, style: .continuous).fill(Color.black.opacity(0.18))
                 if let preview {
                     Image(nsImage: preview).resizable().aspectRatio(contentMode: .fit)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .padding(6)
+                        .clipShape(RoundedRectangle(cornerRadius: 12 * s, style: .continuous))
+                        .padding(6 * s)
                 } else if let icon = window.icon {
-                    Image(nsImage: icon).resizable().frame(width: 56, height: 56).opacity(window.place == .minimised || window.place == .hidden ? 0.7 : 1)
+                    Image(nsImage: icon).resizable().frame(width: 56 * s, height: 56 * s).opacity(window.place == .minimised || window.place == .hidden ? 0.7 : 1)
                 }
                 if let badge = window.badge {
-                    VStack { Spacer(); Text(badge).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).padding(.bottom, 8) }
+                    VStack { Spacer(); Text(badge).font(.system(size: 11 * s, weight: .medium)).foregroundStyle(.secondary).padding(.bottom, 8 * s) }
                 }
             }
-            .frame(width: 212, height: 128)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .frame(width: SwitcherController.tileWidth - 24 * s, height: (128 * s).rounded())
+            .clipShape(RoundedRectangle(cornerRadius: 18 * s, style: .continuous))
 
-            HStack(spacing: 8) {
+            HStack(spacing: 8 * s) {
                 if let icon = window.icon {
-                    Image(nsImage: icon).resizable().frame(width: 20, height: 20)
+                    Image(nsImage: icon).resizable().frame(width: 20 * s, height: 20 * s)
                 }
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(window.title).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.tail)
+                    Text(window.title).font(.system(size: 13 * s, weight: .semibold)).lineLimit(1).truncationMode(.tail)
                     if Settings.showAppNames {
-                        Text(window.appName).font(.system(size: 11, weight: .medium)).lineLimit(1)
+                        Text(window.appName).font(.system(size: 11 * s, weight: .medium)).lineLimit(1)
                             .foregroundStyle(.secondary)
                     }
                 }
             }
-            .frame(width: 204, alignment: .leading)
+            .frame(width: SwitcherController.tileWidth - 32 * s, alignment: .leading)
         }
-        .padding(12)
+        .padding(12 * s)
         .frame(width: SwitcherController.tileWidth, height: SwitcherController.tileHeight)
         // Glass tints are dropped in a window that never takes focus, so the selection is a see-through
         // colour fill inside the glass instead, in the colour picked in the menu.
         .background(Color(nsColor: Settings.highlightColor).opacity(selectionOpacity),
-                    in: RoundedRectangle(cornerRadius: 30, style: .continuous))
-        .modifier(TileGlass(shape: RoundedRectangle(cornerRadius: 30, style: .continuous)))
-        .contentShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+                    in: RoundedRectangle(cornerRadius: 30 * s, style: .continuous))
+        .modifier(TileGlass(shape: RoundedRectangle(cornerRadius: 30 * s, style: .continuous)))
+        .contentShape(RoundedRectangle(cornerRadius: 30 * s, style: .continuous))
     }
 }
 

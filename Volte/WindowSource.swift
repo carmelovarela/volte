@@ -55,6 +55,17 @@ enum Settings {
         get { min(0.6, max(0, UserDefaults.standard.double(forKey: glassDarknessKey))) }
         set { UserDefaults.standard.set(min(0.6, max(0, newValue)), forKey: glassDarknessKey) }
     }
+
+    static let tileSizeKey = "tileSize"
+    static let tileSizeRange = 1.0...1.6
+    /// How big the tiles are, 1 (the standard size) to 1.6. Set with the Size slider in the menu.
+    static var tileSize: Double {
+        get {
+            let v = UserDefaults.standard.double(forKey: tileSizeKey)
+            return v == 0 ? 1 : min(tileSizeRange.upperBound, max(tileSizeRange.lowerBound, v))
+        }
+        set { UserDefaults.standard.set(min(tileSizeRange.upperBound, max(tileSizeRange.lowerBound, newValue)), forKey: tileSizeKey) }
+    }
 }
 
 /// Finds the switchable windows and captures their previews.

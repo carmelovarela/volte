@@ -12,8 +12,8 @@ Named after *volte-face*: a quick turn.
 - Or just hover over a window and click it
 - It's quick: the grid is ready in about 20 ms, and even rapid taps of Cmd+Tab land on the right window every time
 - Switches in the menu add minimised windows and apps hidden with Cmd+H, at the end (both off to start with), and show or hide the app name under each title (on to start with)
-- Each window sits on its own piece of Liquid Glass, clear enough to see the desktop through it, bent at its lit edges. Frost and Darkness sliders in the menu take it towards Control Centre's frosted look or darken it. The one you've picked glows in your accent colour, or a colour you pick in the menu, white included
-- Volte lives quietly in the menu bar as four small tiles, like its app icon. No Dock icon, and just three switches, two sliders and a colour row
+- Each window sits on its own piece of Liquid Glass, clear enough to see the desktop through it, bent at its lit edges. A Size slider in the menu makes the tiles bigger, and Frost and Darkness sliders in the menu take it towards Control Centre's frosted look or darken it. The one you've picked glows in your accent colour, or a colour you pick in the menu, white included
+- Volte lives quietly in the menu bar as four small tiles, like its app icon. No Dock icon, and just three switches, three sliders and a colour row
 
 While Volte is running it takes over Cmd+Tab. Quit it from the Volte menu and the normal Mac switcher is back.
 
@@ -50,7 +50,7 @@ Volte is deliberately small. It doesn't have:
 - Apps with no open window
 - Quitting or closing windows from the switcher
 - A choice of shortcut. It's always Cmd+Tab
-- Settings beyond the three switches, two sliders and colour row in the menu
+- Settings beyond the three switches, three sliders and colour row in the menu
 
 ## Licence
 

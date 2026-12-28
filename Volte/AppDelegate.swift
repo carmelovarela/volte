@@ -144,6 +144,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(item("Show hidden apps", #selector(toggleHidden), on: Settings.showHidden))
         menu.addItem(item("Show app names", #selector(toggleAppNames), on: Settings.showAppNames))
         menu.addItem(.separator())
+        menu.addItem(sliderItem("Size", value: Settings.tileSize, min: Settings.tileSizeRange.lowerBound, max: Settings.tileSizeRange.upperBound,
+                                low: "square.grid.3x3", high: "square.grid.2x2", #selector(sizeChanged(_:))))
         menu.addItem(sliderItem("Frost", value: Settings.glassFrost, max: 1, low: "drop", high: "snowflake", #selector(frostChanged(_:))))
         menu.addItem(sliderItem("Darkness", value: Settings.glassDarkness, max: 0.6, low: "sun.max", high: "moon", #selector(darknessChanged(_:))))
         menu.addItem(highlightItem())
@@ -158,7 +160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// A labelled slider line in the menu, with a symbol at each end.
-    private func sliderItem(_ title: String, value: Double, max: Double, low: String, high: String, _ action: Selector) -> NSMenuItem {
+    private func sliderItem(_ title: String, value: Double, min: Double = 0, max: Double, low: String, high: String, _ action: Selector) -> NSMenuItem {
         let item = NSMenuItem()
         item.title = title
         let view = NSView(frame: NSRect(x: 0, y: 0, width: 240, height: 50))
@@ -171,7 +173,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let highIcon = NSImageView(image: NSImage(systemSymbolName: high, accessibilityDescription: nil)!)
         highIcon.frame = NSRect(x: 206, y: 6, width: 16, height: 16)
         highIcon.contentTintColor = .secondaryLabelColor
-        let slider = NSSlider(value: value, minValue: 0, maxValue: max, target: self, action: action)
+        let slider = NSSlider(value: value, minValue: min, maxValue: max, target: self, action: action)
         slider.frame = NSRect(x: 42, y: 4, width: 158, height: 20)
         slider.controlSize = .small
         slider.setAccessibilityLabel(title)
@@ -212,6 +214,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         sender.superview?.subviews.compactMap { $0 as? HighlightDot }.forEach { $0.picked = $0.identifier?.rawValue == id }
     }
 
+    @objc private func sizeChanged(_ sender: NSSlider) { Settings.tileSize = sender.doubleValue }
     @objc private func frostChanged(_ sender: NSSlider) { Settings.glassFrost = sender.doubleValue }
     @objc private func darknessChanged(_ sender: NSSlider) { Settings.glassDarkness = sender.doubleValue }
 

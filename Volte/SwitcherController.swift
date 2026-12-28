@@ -39,9 +39,11 @@ final class SwitcherController: ObservableObject {
     var isShown: Bool { isOpen && panel?.isVisible == true }
 
     // MARK: Tile and grid sizes, shared with the view
-    static let tileWidth: CGFloat = 236
-    static let tileHeight: CGFloat = 196
-    static let spacing: CGFloat = 12
+    // Everything scales with the Size slider in the menu.
+    static var scale: CGFloat { CGFloat(Settings.tileSize) }
+    static var tileWidth: CGFloat { (236 * scale).rounded() }
+    static var tileHeight: CGFloat { (196 * scale).rounded() }
+    static var spacing: CGFloat { (12 * scale).rounded() }
     static let padding: CGFloat = 20
 
     func open(backwards: Bool, heldTrigger: Bool = false) {
@@ -188,7 +190,7 @@ final class SwitcherController: ObservableObject {
             let content = shown.contains { $0.place == .here } ? await WindowSource.shareableContent() : nil
             await withTaskGroup(of: (CGWindowID, NSImage?).self) { group in
                 for window in shown {
-                    group.addTask { (window.id, await WindowSource.preview(of: window, content: content)) }
+                    group.addTask { (window.id, await WindowSource.preview(of: window, content: content, maxWidth: 220 * Self.scale)) }
                 }
                 for await (id, image) in group {
                     guard let image, !Task.isCancelled else { continue }
@@ -206,7 +208,9 @@ final class SwitcherController: ObservableObject {
         let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
         guard let screen else { return }
         let count = max(windows.count, 1)
-        columns = min(4, count)
+        // Bigger tiles get fewer columns, so the grid always fits across the screen.
+        let fit = Int((screen.visibleFrame.width * 0.92 - Self.padding * 2 + Self.spacing) / (Self.tileWidth + Self.spacing))
+        columns = max(1, min(4, count, fit))
         let rows = Int(ceil(Double(count) / Double(columns)))
         let width = CGFloat(columns) * Self.tileWidth + CGFloat(columns - 1) * Self.spacing + Self.padding * 2
         let fullHeight = CGFloat(rows) * Self.tileHeight + CGFloat(rows - 1) * Self.spacing + Self.padding * 2
