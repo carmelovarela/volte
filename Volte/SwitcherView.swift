@@ -98,33 +98,24 @@ private struct WindowTile: View {
     }
 }
 
-/// The tile's Liquid Glass. Testing: VOLTE_GLASS=regular|clear|clear-rim|clear-dim picks a look in Debug builds.
+/// The tile's Liquid Glass, made to match Control Centre: frosted glass that blurs and bends what's behind it
+/// at the edges, darkened a little, with the glass's own lit rim. Testing: VOLTE_GLASS=regular|clear picks
+/// another look in Debug builds.
 private struct TileGlass<S: InsettableShape>: ViewModifier {
     let shape: S
     private var look: String {
         #if DEBUG
-        ProcessInfo.processInfo.environment["VOLTE_GLASS"] ?? "clear-dim"
+        ProcessInfo.processInfo.environment["VOLTE_GLASS"] ?? "frosted"
         #else
-        "clear-dim"
+        "frosted"
         #endif
     }
 
     func body(content: Content) -> some View {
         switch look {
         case "regular": content.glassEffect(.regular, in: shape)
-        case "clear": content.glassEffect(.clear, in: shape)
-        case "clear-rim":
-            content
-                .glassEffect(.clear, in: shape)
-                .overlay { shape.strokeBorder(Color.white.opacity(0.32), lineWidth: 1) }
-        default:
-            // Clear glass bends more of what's behind it. A light dimming keeps white text readable over
-            // bright windows, and a thin lit rim catches the edge like real glass.
-            content
-                .background(Color.black.opacity(0.22), in: shape)
-                .glassEffect(.clear, in: shape)
-                .overlay { shape.strokeBorder(Color.white.opacity(0.5), lineWidth: 1) }
-                .overlay { shape.inset(by: 1).strokeBorder(Color.white.opacity(0.12), lineWidth: 1) }
+        case "clear": content.background(Color.black.opacity(0.22), in: shape).glassEffect(.clear, in: shape)
+        default: content.background(Color.black.opacity(0.25), in: shape).glassEffect(.regular, in: shape)
         }
     }
 }
