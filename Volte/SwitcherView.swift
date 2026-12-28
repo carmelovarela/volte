@@ -29,7 +29,8 @@ struct SwitcherView: View {
                 proxy.scrollTo(controller.windows[newValue].id)
             }
         }
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        // Clear glass: the most transparent Liquid Glass variant.
+        .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay {
             if controller.windows.isEmpty {
                 Text("No windows to switch to").font(.system(size: 14)).foregroundStyle(.secondary)
@@ -46,7 +47,7 @@ private struct WindowTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.black.opacity(0.22))
+                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.06))
                 if let preview {
                     Image(nsImage: preview).resizable().aspectRatio(contentMode: .fit)
                         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
@@ -65,15 +66,17 @@ private struct WindowTile: View {
                     Image(nsImage: icon).resizable().frame(width: 20, height: 20)
                 }
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(window.title).font(.system(size: 13, weight: .medium)).lineLimit(1).truncationMode(.tail)
-                    Text(window.appName).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                    Text(window.title).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.tail)
+                        .shadow(color: .black.opacity(0.35), radius: 2)
+                    Text(window.appName).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
+                        .shadow(color: .black.opacity(0.35), radius: 2)
                 }
             }
             .frame(width: 220, alignment: .leading)
         }
         .padding(8)
         .frame(width: SwitcherController.tileWidth, height: SwitcherController.tileHeight)
-        .background(isSelected ? Color.white.opacity(0.2) : Color.clear,
+        .background(isSelected ? Color.white.opacity(0.16) : Color.clear,
                     in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .contentShape(Rectangle())
     }
