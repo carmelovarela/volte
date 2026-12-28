@@ -38,6 +38,7 @@ enum WindowSource {
         var scByID: [CGWindowID: SCWindow] = [:]
         for w in content?.windows ?? [] { scByID[w.windowID] = w }
 
+        var candidates: [SwitcherWindow] = []
         var here: [SwitcherWindow] = [], elsewhere: [SwitcherWindow] = [], minimised: [SwitcherWindow] = [], hidden: [SwitcherWindow] = []
         var axCache: [pid_t: [AXUIElement]] = [:]
 
@@ -93,8 +94,27 @@ enum WindowSource {
             if title.isEmpty, place == .here { title = axTitle(of: id, pid: pid, cache: &axCache) ?? "" }
             // Apps keep untitled helper windows off screen; with titles available, skip those.
             if place != .here, title.isEmpty, Permissions.screenRecording { continue }
-            let window = make(id: id, app: app, title: title, frame: bounds, place: place, sc: sc)
-            switch place {
+            candidates.append(make(id: id, app: app, title: title, frame: bounds, place: place, sc: sc))
+        }
+
+        // Keep only real windows. The window server also lists things like the button strip at the top
+        // of a full-screen app; the accessibility API tells them apart. Windows the app's own list
+        // already has are fine; the rest are looked up one app at a time.
+        var listed = Set<CGWindowID>()
+        for elements in axCache.values { for e in elements where AX.isSwitchable(e) { if let id = AX.windowID(e) { listed.insert(id) } } }
+        var unlisted: [pid_t: Set<CGWindowID>] = [:]
+        for w in candidates where !listed.contains(w.id) { unlisted[w.pid, default: []].insert(w.id) }
+        var rejected = Set<CGWindowID>()
+        let scanStart = Date()
+        for (pid, ids) in unlisted {
+            let found = AX.scan(pid: pid, for: ids)
+            // If the app doesn't answer at all, keep its windows rather than lose them.
+            guard !found.isEmpty else { continue }
+            for id in ids where !(found[id].map(AX.isSwitchable) ?? false) { rejected.insert(id) }
+        }
+        log.notice("checked \(unlisted.count, privacy: .public) apps' unlisted windows in \(Int(Date().timeIntervalSince(scanStart) * 1000), privacy: .public) ms")
+        for window in candidates where !rejected.contains(window.id) {
+            switch window.place {
             case .here: here.append(window)
             case .otherSpace: elsewhere.append(window)
             case .hidden: hidden.append(window)

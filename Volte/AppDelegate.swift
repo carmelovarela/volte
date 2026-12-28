@@ -19,7 +19,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if CommandLine.arguments.contains("--list-windows") {
             Task { @MainActor in
                 print("current Spaces: \(Spaces.currentSpaceIDs().sorted()); \(Spaces.report)")
-                for w in await WindowSource.windows() {
+                let t0 = Date()
+                let listed = await WindowSource.windows()
+                print("listed in \(Int(Date().timeIntervalSince(t0) * 1000)) ms")
+                for w in listed {
                     let sc = await WindowSource.preview(of: w) != nil
                     let image = Spaces.capture(window: w.id)
                     let direct = image.map { "\($0.width)x\($0.height)" } ?? "none"
