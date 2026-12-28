@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let screenItem = NSMenuItem(title: "", action: #selector(requestScreenRecording), keyEquivalent: "")
     private let minimisedItem = NSMenuItem(title: "Show minimised windows", action: #selector(toggleMinimised), keyEquivalent: "")
     private let hiddenItem = NSMenuItem(title: "Show hidden apps", action: #selector(toggleHidden), keyEquivalent: "")
+    private let appNamesItem = NSMenuItem(title: "Show app names", action: #selector(toggleAppNames), keyEquivalent: "")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // For testing: `--list-windows` prints what the switcher would show, then quits.
@@ -68,8 +69,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         minimisedItem.target = self
         hiddenItem.target = self
+        appNamesItem.target = self
         menu.addItem(minimisedItem)
         menu.addItem(hiddenItem)
+        menu.addItem(appNamesItem)
         menu.addItem(.separator())
         accessibilityItem.target = self
         screenItem.target = self
@@ -113,6 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         accessibilityItem.title = Permissions.accessibility ? "Accessibility: granted" : "Grant Accessibility…"
         minimisedItem.state = Settings.showMinimised ? .on : .off
         hiddenItem.state = Settings.showHidden ? .on : .off
+        appNamesItem.state = Settings.showAppNames ? .on : .off
         screenItem.title = Permissions.screenRecording ? "Screen Recording: granted" : "Grant Screen Recording… (for previews)"
     }
 
@@ -128,6 +132,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func toggleHidden() {
         UserDefaults.standard.set(!Settings.showHidden, forKey: Settings.showHiddenKey)
+        refreshItems()
+    }
+
+    @objc private func toggleAppNames() {
+        UserDefaults.standard.set(!Settings.showAppNames, forKey: Settings.showAppNamesKey)
         refreshItems()
     }
 

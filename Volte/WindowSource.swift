@@ -18,12 +18,15 @@ struct SwitcherWindow: Identifiable {
     var isMinimized: Bool { place == .minimised }
 }
 
-/// The switches in Volte's menu. Both are off by default.
+/// The switches in Volte's menu.
 enum Settings {
     static let showMinimisedKey = "showMinimised"
     static let showHiddenKey = "showHidden"
     static var showMinimised: Bool { UserDefaults.standard.bool(forKey: showMinimisedKey) }
     static var showHidden: Bool { UserDefaults.standard.bool(forKey: showHiddenKey) }
+    static let showAppNamesKey = "showAppNames"
+    /// On by default: the app's name under each window title.
+    static var showAppNames: Bool { UserDefaults.standard.object(forKey: showAppNamesKey) as? Bool ?? true }
 }
 
 /// Finds the switchable windows and captures their previews.

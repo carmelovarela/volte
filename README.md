@@ -10,9 +10,9 @@ Named after *volte-face*: a quick turn.
 - Keep tapping **Tab** to move on, **Shift+Tab** to go back, or use the **arrow keys**
 - Let go of **Cmd** to switch to the window you picked, jumping to its Space if it's on another one. **Esc** cancels
 - Or just hover over a window and click it
-- Two switches in the menu add minimised windows and apps hidden with Cmd+H, at the end. Both are off to start with
+- Switches in the menu add minimised windows and apps hidden with Cmd+H, at the end (both off to start with), and show or hide the app name under each title (on to start with)
 - Each window sits on its own piece of Liquid Glass, like Control Centre, and the one you've picked glows in your accent colour
-- Volte lives quietly in the menu bar as **V**. No Dock icon, and just those two switches
+- Volte lives quietly in the menu bar as **V**. No Dock icon, and just those three switches
 
 While Volte is running it takes over Cmd+Tab. Quit it from the **V** menu and the normal Mac switcher is back.
 
@@ -49,7 +49,7 @@ Volte is deliberately small. It doesn't have:
 - Apps with no open window
 - Quitting or closing windows from the switcher
 - A choice of shortcut. It's always Cmd+Tab
-- Settings beyond the two menu switches
+- Settings beyond the three menu switches
 
 ## Licence
 

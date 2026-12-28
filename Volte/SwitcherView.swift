@@ -80,7 +80,9 @@ private struct WindowTile: View {
                 }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(window.title).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.tail)
-                    Text(window.appName).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
+                    if Settings.showAppNames {
+                        Text(window.appName).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
+                    }
                 }
             }
             .frame(width: 204, alignment: .leading)
