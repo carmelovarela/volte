@@ -27,6 +27,24 @@ enum Spaces {
     private static let setFrontProcess = symbol("_SLPSSetFrontProcessWithOptions", SetFrontProcess.self)
     private static let postEventRecord = symbol("SLPSPostEventRecordTo", PostEventRecord.self)
 
+    /// Which private calls were found, for testing.
+    static var report: String {
+        "connection \(mainConnection != nil), displaySpaces \(copyDisplaySpaces != nil), spacesForWindows \(copySpacesForWindows != nil), processForPID \(processForPID != nil), setFront \(setFrontProcess != nil), postEvent \(postEventRecord != nil), capture \(captureWindows != nil)"
+    }
+
+    private typealias CaptureWindows = @convention(c) (Int32, UnsafeMutablePointer<CGWindowID>, UInt32, UInt32) -> Unmanaged<CFArray>?
+    private static let captureWindows = symbol("SLSHWCaptureWindowList", CaptureWindows.self) ?? symbol("CGSHWCaptureWindowList", CaptureWindows.self)
+
+    /// A picture of one window straight from the window server. Works for windows on other Spaces,
+    /// which ScreenCaptureKit can't see. Needs Screen Recording.
+    static func capture(window: CGWindowID) -> CGImage? {
+        guard let mainConnection, let captureWindows else { return nil }
+        var id = window
+        // Ignore the screen's clip shape (1 << 11) and use the window's own resolution (1 << 9).
+        guard let images = captureWindows(mainConnection(), &id, 1, (1 << 11) | (1 << 9))?.takeRetainedValue() as? [CGImage] else { return nil }
+        return images.first
+    }
+
     /// True when Volte can list windows on other Spaces.
     static var available: Bool { mainConnection != nil && copyDisplaySpaces != nil && copySpacesForWindows != nil }
 
@@ -55,9 +73,12 @@ enum Spaces {
     static func focus(window: CGWindowID, pid: pid_t) -> Bool {
         guard let processForPID, let setFrontProcess, let postEventRecord else { return false }
         var psn = ProcessSerialNumber()
-        guard processForPID(pid, &psn) == noErr else { return false }
+        let psnStatus = processForPID(pid, &psn)
+        guard psnStatus == noErr else { log.notice("focus: GetProcessForPID failed \(psnStatus, privacy: .public)"); return false }
         // 0x200: the switch comes from the user, so macOS moves to the window's Space.
-        guard setFrontProcess(&psn, window, 0x200) == .success else { return false }
+        let front = setFrontProcess(&psn, window, 0x200)
+        log.notice("focus \(window, privacy: .public): set front process \(front.rawValue, privacy: .public)")
+        guard front == .success else { return false }
         // Two window-server events that make this exact window the key window.
         var bytes = [UInt8](repeating: 0, count: 0xf8)
         bytes[0x04] = 0xf8

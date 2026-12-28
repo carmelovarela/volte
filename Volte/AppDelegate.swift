@@ -15,6 +15,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let hiddenItem = NSMenuItem(title: "Show hidden apps", action: #selector(toggleHidden), keyEquivalent: "")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // For testing: `--list-windows` prints what the switcher would show, then quits.
+        if CommandLine.arguments.contains("--list-windows") {
+            Task { @MainActor in
+                print("current Spaces: \(Spaces.currentSpaceIDs().sorted()); \(Spaces.report)")
+                for w in await WindowSource.windows() {
+                    let sc = await WindowSource.preview(of: w) != nil
+                    let image = Spaces.capture(window: w.id)
+                    let direct = image.map { "\($0.width)x\($0.height)" } ?? "none"
+                    if let image, w.place != .here, let out = ProcessInfo.processInfo.environment["VOLTE_PROBE_DIR"] {
+                        let rep = NSBitmapImageRep(cgImage: image)
+                        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: out).appendingPathComponent("\(w.id).png"))
+                    }
+                    print("\(w.place)\t\(w.appName)\t\(w.title)\tScreenCaptureKit preview: \(sc), window-server capture: \(direct)")
+                }
+                exit(0)
+            }
+            return
+        }
+        // For testing: `--switch-other-space` switches to the first window on another Space through the
+        // same path as Cmd+Tab, and prints the Spaces before and after.
+        if CommandLine.arguments.contains("--switch-other-space") {
+            Task { @MainActor in
+                guard let target = await WindowSource.windows().first(where: { $0.place == .otherSpace }) else { print("no window on another Space"); exit(0) }
+                print("before: \(Spaces.currentSpaceIDs().sorted()); switching to \(target.appName) \(target.title) on \(Spaces.spaces(of: target.id).sorted())")
+                print("preview: \(await WindowSource.preview(of: target).map { "\($0.size)" } ?? "none")")
+                WindowActivator.activate(target)
+                try? await Task.sleep(for: .seconds(1.5))
+                print("after: \(Spaces.currentSpaceIDs().sorted())")
+                exit(0)
+            }
+            return
+        }
         // One copy only: two would both install keyboard taps.
         let others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
             .filter { $0 != NSRunningApplication.current }
@@ -47,15 +79,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         startHotkeyWhenAllowed()
         refreshItems()
 
-        // For testing: `--list-windows` prints what the switcher would show, then quits.
-        if CommandLine.arguments.contains("--list-windows") {
-            Task { @MainActor in
-                print("current Spaces: \(Spaces.currentSpaceIDs().sorted()), private calls available: \(Spaces.available)")
-                for w in await WindowSource.windows() { print("\(w.place)\t\(w.appName)\t\(w.title)") }
-                exit(0)
-            }
-            return
-        }
         // For testing: `open Volte.app --args --show-switcher` opens the switcher at launch.
         if CommandLine.arguments.contains("--show-switcher") { showSwitcher() }
         // For testing: `--snapshot <path>` also saves a picture of the open panel after 2 s.

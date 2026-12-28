@@ -120,15 +120,22 @@ enum WindowSource {
     }
 
     /// A small preview of one window, or nil without Screen Recording (or for minimised windows).
+    /// ScreenCaptureKit can't see windows on other Spaces, so those come from the window server.
     static func preview(of window: SwitcherWindow, maxWidth: CGFloat = 220) async -> NSImage? {
-        guard window.place == .here || window.place == .otherSpace, let sc = window.scWindow, window.frame.width > 0 else { return nil }
-        let scale = min(1, maxWidth / window.frame.width) * 2
-        let config = SCStreamConfiguration()
-        config.width = max(1, Int(window.frame.width * scale))
-        config.height = max(1, Int(window.frame.height * scale))
-        config.showsCursor = false
-        let filter = SCContentFilter(desktopIndependentWindow: sc)
-        guard let cg = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config) else { return nil }
+        guard window.place == .here || window.place == .otherSpace, window.frame.width > 0, Permissions.screenRecording else { return nil }
+        if window.place == .here, let sc = window.scWindow {
+            let scale = min(1, maxWidth / window.frame.width) * 2
+            let config = SCStreamConfiguration()
+            config.width = max(1, Int(window.frame.width * scale))
+            config.height = max(1, Int(window.frame.height * scale))
+            config.showsCursor = false
+            let filter = SCContentFilter(desktopIndependentWindow: sc)
+            if let cg = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config) {
+                return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+            }
+        }
+        guard let cg = Spaces.capture(window: window.id) else { return nil }
         return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
     }
+
 }

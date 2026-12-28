@@ -6,8 +6,30 @@ import ApplicationServices
 @_silgen_name("_AXUIElementGetWindow")
 private func _AXUIElementGetWindow(_ element: AXUIElement, _ id: UnsafeMutablePointer<CGWindowID>) -> AXError
 
+// Makes an accessibility element from a raw token. Private; used to reach windows on other Spaces,
+// which an app's window list leaves out.
+@_silgen_name("_AXUIElementCreateWithRemoteToken")
+private func _AXUIElementCreateWithRemoteToken(_ token: CFData) -> Unmanaged<AXUIElement>?
+
 /// Small helpers over the accessibility API.
 enum AX {
+    /// Finds a window's accessibility element even when it's on another Space, by trying the
+    /// app's element IDs in turn. Slower than the window list, so only used when that misses.
+    static func windowAnywhere(pid: pid_t, id: CGWindowID) -> AXUIElement? {
+        var token = Data(count: 20)
+        token.withUnsafeMutableBytes { raw in
+            raw.storeBytes(of: pid, toByteOffset: 0, as: Int32.self)
+            raw.storeBytes(of: Int32(0), toByteOffset: 4, as: Int32.self)
+            raw.storeBytes(of: Int32(0x636f_636f), toByteOffset: 8, as: Int32.self)
+        }
+        for elementID: UInt64 in 0..<2000 {
+            token.withUnsafeMutableBytes { $0.storeBytes(of: elementID, toByteOffset: 12, as: UInt64.self) }
+            guard let element = _AXUIElementCreateWithRemoteToken(token as CFData)?.takeRetainedValue() else { continue }
+            if windowID(element) == id { return element }
+        }
+        return nil
+    }
+
     static func windows(of app: AXUIElement) -> [AXUIElement] {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) == .success else { return [] }
@@ -41,23 +63,22 @@ enum WindowActivator {
 
         let app = AXUIElementCreateApplication(window.pid)
         AXUIElementSetMessagingTimeout(app, 0.5)
-        // The accessibility API only sees windows on the current Space, so this finds nothing for
-        // a window on another Space; Spaces.focus handles that one.
+        // An app's window list only has windows on the current Space; reach the others directly.
         let elements = AX.windows(of: app)
         let element = elements.first { AX.windowID($0) == window.id }
-            ?? (window.place == .otherSpace ? nil : elements.first { AX.string($0, kAXTitleAttribute) == window.title })
+            ?? AX.windowAnywhere(pid: window.pid, id: window.id)
+            ?? elements.first { AX.string($0, kAXTitleAttribute) == window.title }
         if let element, window.isMinimized || AX.bool(element, kAXMinimizedAttribute) {
             AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
         }
-
-        let focused = Spaces.focus(window: window.id, pid: window.pid)
+        // Raising the window, then activating its app, takes the screen to the window's Space.
         if let element {
             AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
             AXUIElementPerformAction(element, kAXRaiseAction as CFString)
         }
-        if !focused {
-            AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
-            running?.activate()
-        }
+        // Makes this exact window key, for apps with several windows.
+        Spaces.focus(window: window.id, pid: window.pid)
+        AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+        running?.activate()
     }
 }
