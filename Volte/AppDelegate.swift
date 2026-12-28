@@ -85,7 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let menu = NSMenu()
             buildMenu(menu)
             for item in menu.items {
-                print(item.isSeparatorItem ? "---" : item.isSectionHeader ? "[\(item.title)]" : "\(item.state == .on ? "✓" : " ") \(item.title)\(item.keyEquivalent.isEmpty ? "" : "  ⌘" + item.keyEquivalent.uppercased())")
+                print(item.isSeparatorItem ? "---" : item.view != nil ? "  \(item.title): slider at \(Settings.glassDarkness)" : item.isSectionHeader ? "[\(item.title)]" : "\(item.state == .on ? "✓" : " ") \(item.title)\(item.keyEquivalent.isEmpty ? "" : "  ⌘" + item.keyEquivalent.uppercased())")
             }
             exit(0)
         }
@@ -144,6 +144,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(item("Show hidden apps", #selector(toggleHidden), on: Settings.showHidden))
         menu.addItem(item("Show app names", #selector(toggleAppNames), on: Settings.showAppNames))
         menu.addItem(.separator())
+        menu.addItem(glassSliderItem())
+        menu.addItem(.separator())
         if !Permissions.accessibility || !Permissions.screenRecording {
             menu.addItem(.sectionHeader(title: "Needs your OK"))
             if !Permissions.accessibility { menu.addItem(item("Grant Accessibility…", #selector(requestAccessibility))) }
@@ -152,6 +154,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         menu.addItem(NSMenuItem(title: "Quit Volte", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
+
+    /// "Glass", then a slider from light (no darkening, like Control Centre) to dark.
+    private func glassSliderItem() -> NSMenuItem {
+        let item = NSMenuItem()
+        item.title = "Glass"
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: 240, height: 50))
+        let label = NSTextField(labelWithString: "Glass")
+        label.font = .menuFont(ofSize: 0)
+        label.frame = NSRect(x: 20, y: 28, width: 200, height: 18)
+        let light = NSImageView(image: NSImage(systemSymbolName: "sun.max", accessibilityDescription: "Light")!)
+        light.frame = NSRect(x: 20, y: 6, width: 16, height: 16)
+        light.contentTintColor = .secondaryLabelColor
+        let dark = NSImageView(image: NSImage(systemSymbolName: "moon", accessibilityDescription: "Dark")!)
+        dark.frame = NSRect(x: 206, y: 6, width: 16, height: 16)
+        dark.contentTintColor = .secondaryLabelColor
+        let slider = NSSlider(value: Settings.glassDarkness, minValue: 0, maxValue: 0.6, target: self, action: #selector(glassChanged(_:)))
+        slider.frame = NSRect(x: 42, y: 4, width: 158, height: 20)
+        slider.controlSize = .small
+        slider.setAccessibilityLabel("Glass darkness")
+        [label, light, dark, slider].forEach(view.addSubview)
+        item.view = view
+        return item
+    }
+
+    @objc private func glassChanged(_ sender: NSSlider) { Settings.glassDarkness = sender.doubleValue }
 
     private func item(_ title: String, _ action: Selector, on: Bool? = nil) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: "")

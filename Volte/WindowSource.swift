@@ -27,6 +27,13 @@ enum Settings {
     static let showAppNamesKey = "showAppNames"
     /// On by default: the app's name under each window title.
     static var showAppNames: Bool { UserDefaults.standard.object(forKey: showAppNamesKey) as? Bool ?? true }
+    static let glassDarknessKey = "glassDarkness"
+    /// How much to darken the glass, 0 (none: it takes on the brightness of what's behind, like Control Centre)
+    /// to 0.6. Set with the slider in the menu.
+    static var glassDarkness: Double {
+        get { min(0.6, max(0, UserDefaults.standard.double(forKey: glassDarknessKey))) }
+        set { UserDefaults.standard.set(min(0.6, max(0, newValue)), forKey: glassDarknessKey) }
+    }
 }
 
 /// Finds the switchable windows and captures their previews.
