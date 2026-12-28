@@ -13,6 +13,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let screenItem = NSMenuItem(title: "", action: #selector(requestScreenRecording), keyEquivalent: "")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // One copy only: two would both install keyboard taps.
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
+            .filter { $0 != NSRunningApplication.current }
+        if !others.isEmpty { NSApp.terminate(nil); return }
+
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.title = "V"
 
@@ -46,15 +51,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// The event tap needs Accessibility; keep trying until it is granted.
+    /// The event tap needs Accessibility. Start it once granted, and remove it if Accessibility is
+    /// taken away while Volte runs, so a dead tap can never hold up the keyboard.
     private func startHotkeyWhenAllowed() {
-        if Permissions.accessibility, hotkey.start() { return }
-        permissionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] timer in
-            Task { @MainActor in
-                guard let self else { return }
-                if Permissions.accessibility, self.hotkey.start() { timer.invalidate(); self.refreshItems() }
-            }
+        syncHotkey()
+        permissionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.syncHotkey() }
         }
+    }
+
+    private func syncHotkey() {
+        let trusted = Permissions.accessibility
+        if trusted && !hotkey.isRunning { hotkey.start(); refreshItems() }
+        if !trusted && hotkey.isRunning { hotkey.stop(); controller.cancel(); refreshItems() }
     }
 
     private func refreshItems() {

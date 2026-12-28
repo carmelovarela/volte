@@ -32,10 +32,11 @@ enum AX {
     }
 }
 
-/// Brings one specific window to the front, un-minimising it if needed.
+/// Brings one specific window to the front, un-minimising it if needed. Called off the main thread.
 enum WindowActivator {
     static func activate(_ window: SwitcherWindow) {
         let app = AXUIElementCreateApplication(window.pid)
+        AXUIElementSetMessagingTimeout(app, 0.5)
         let elements = AX.windows(of: app)
         let element = elements.first { AX.windowID($0) == window.id }
             ?? elements.first { AX.string($0, kAXTitleAttribute) == window.title }

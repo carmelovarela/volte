@@ -1,12 +1,15 @@
 import AppKit
 
 /// Watches the keyboard for the switcher shortcut (Cmd+Tab) through an event tap.
-/// Needs Accessibility. Swallows the keys it uses so the frontmost app never sees them.
+/// Needs Accessibility. Swallows only the keys it uses, and their matching key-ups.
 final class HotkeyMonitor {
     private var tap: CFMachPort?
+    private var source: CFRunLoopSource?
     private let controller: SwitcherController
     /// The held modifier that opens the switcher; releasing it switches.
     private let trigger: CGEventFlags = .maskCommand
+    /// Keys whose key-down was swallowed, so their key-up (and repeats) are swallowed too, and nothing else's.
+    private var swallowed = Set<Int64>()
 
     init(controller: SwitcherController) { self.controller = controller }
 
@@ -29,14 +32,30 @@ final class HotkeyMonitor {
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: true)
         self.tap = tap
+        self.source = source
         return true
+    }
+
+    /// Removes the tap, e.g. when Accessibility is taken away while Volte runs.
+    func stop() {
+        if let tap {
+            CGEvent.tapEnable(tap: tap, enable: false)
+            CFMachPortInvalidate(tap)
+        }
+        if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
+        tap = nil
+        source = nil
+        swallowed.removeAll()
     }
 
     private func handle(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            // A Cmd release may have been missed while the tap was off.
+            DispatchQueue.main.async { [controller] in MainActor.assumeIsolated { controller.reconcileTrigger() } }
             return Unmanaged.passUnretained(event)
         }
+        // The tap's run loop source is on the main run loop, so this runs on the main thread.
         return MainActor.assumeIsolated { () -> Unmanaged<CGEvent>? in
             let flags = event.flags
             let key = event.getIntegerValueField(.keyboardEventKeycode)
@@ -44,35 +63,52 @@ final class HotkeyMonitor {
 
             switch type {
             case .flagsChanged:
-                if isOpen && !flags.contains(trigger) { controller.commit() }
+                if isOpen && controller.heldTrigger && !flags.contains(trigger) { later { $0.commit() } }
                 return Unmanaged.passUnretained(event)
 
             case .keyDown:
                 let triggerOnly = flags.contains(trigger) && !flags.contains(.maskAlternate) && !flags.contains(.maskControl)
                 if key == Key.tab && triggerOnly {
+                    swallowed.insert(key)
                     let back = flags.contains(.maskShift)
-                    isOpen ? controller.step(back ? -1 : 1) : controller.open(backwards: back)
+                    if isOpen { controller.step(back ? -1 : 1) } else { controller.open(backwards: back, heldTrigger: true) }
                     return nil
                 }
-                guard isOpen else { return Unmanaged.passUnretained(event) }
+                if !isOpen {
+                    // Repeats of a key we swallowed (Esc held after cancelling) stay swallowed.
+                    let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+                    return isRepeat && swallowed.contains(key) ? nil : Unmanaged.passUnretained(event)
+                }
+                if key == Key.escape {
+                    swallowed.insert(key)
+                    controller.cancel()
+                    return nil
+                }
+                // Until the panel is on screen, other keys go through, so a slow load never holds the keyboard.
+                guard controller.isShown else { return Unmanaged.passUnretained(event) }
                 switch key {
-                case Key.escape: controller.cancel()
-                case Key.returnKey: controller.commit()
+                case Key.returnKey: later { $0.commit() }
                 case Key.left: controller.step(-1)
                 case Key.right: controller.step(1)
                 case Key.up: controller.step(-controller.columns)
                 case Key.down: controller.step(controller.columns)
                 default: break
                 }
+                swallowed.insert(key)
                 return nil
 
             case .keyUp:
-                return isOpen ? nil : Unmanaged.passUnretained(event)
+                return swallowed.remove(key) != nil ? nil : Unmanaged.passUnretained(event)
 
             default:
                 return Unmanaged.passUnretained(event)
             }
         }
+    }
+
+    /// Runs after the tap callback returns, so slow work never stalls keyboard input.
+    private func later(_ work: @escaping @MainActor (SwitcherController) -> Void) {
+        DispatchQueue.main.async { [controller] in MainActor.assumeIsolated { work(controller) } }
     }
 
     private enum Key {

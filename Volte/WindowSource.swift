@@ -19,12 +19,14 @@ struct SwitcherWindow: Identifiable {
 enum WindowSource {
     static func windows() async -> [SwitcherWindow] {
         let ownPID = ProcessInfo.processInfo.processIdentifier
-        let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
+        // ScreenCaptureKit only helps with Screen Recording; without it, skip the call entirely.
+        let content = Permissions.screenRecording ? try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false) : nil
         var scByID: [CGWindowID: SCWindow] = [:]
         for w in content?.windows ?? [] { scByID[w.windowID] = w }
 
         var result: [SwitcherWindow] = []
         var seen = Set<CGWindowID>()
+        var axCache: [pid_t: [AXUIElement]] = [:]
 
         // On-screen windows: CGWindowList gives the true front-to-back order.
         let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
@@ -35,10 +37,13 @@ enum WindowSource {
                   let boundsDict = entry[kCGWindowBounds as String] as? NSDictionary,
                   let bounds = CGRect(dictionaryRepresentation: boundsDict),
                   bounds.width >= 80, bounds.height >= 60,
+                  (entry[kCGWindowAlpha as String] as? Double ?? 1) > 0,
                   let app = NSRunningApplication(processIdentifier: pid), app.activationPolicy == .regular
             else { continue }
             let sc = scByID[id]
-            let title = sc?.title ?? (entry[kCGWindowName as String] as? String) ?? ""
+            var title = sc?.title ?? (entry[kCGWindowName as String] as? String) ?? ""
+            // Without Screen Recording the window server hides titles; the accessibility API still has them.
+            if title.isEmpty { title = axTitle(of: id, pid: pid, cache: &axCache) ?? "" }
             result.append(make(id: id, app: app, title: title, frame: bounds, minimized: false, sc: sc))
             seen.insert(id)
         }
@@ -58,6 +63,15 @@ enum WindowSource {
         return result
     }
 
+    private static func axTitle(of id: CGWindowID, pid: pid_t, cache: inout [pid_t: [AXUIElement]]) -> String? {
+        if cache[pid] == nil {
+            let app = AXUIElementCreateApplication(pid)
+            AXUIElementSetMessagingTimeout(app, 0.15)
+            cache[pid] = AX.windows(of: app)
+        }
+        return cache[pid]?.first { AX.windowID($0) == id }.flatMap { AX.string($0, kAXTitleAttribute) }
+    }
+
     private static func make(id: CGWindowID, app: NSRunningApplication, title: String, frame: CGRect, minimized: Bool, sc: SCWindow?) -> SwitcherWindow {
         let appName = app.localizedName ?? "App"
         return SwitcherWindow(id: id, pid: app.processIdentifier, title: title.isEmpty ? appName : title,
@@ -65,7 +79,7 @@ enum WindowSource {
     }
 
     /// A small preview of one window, or nil without Screen Recording (or for minimised windows).
-    static func preview(of window: SwitcherWindow, maxWidth: CGFloat = 440) async -> NSImage? {
+    static func preview(of window: SwitcherWindow, maxWidth: CGFloat = 220) async -> NSImage? {
         guard !window.isMinimized, let sc = window.scWindow, window.frame.width > 0 else { return nil }
         let scale = min(1, maxWidth / window.frame.width) * 2
         let config = SCStreamConfiguration()

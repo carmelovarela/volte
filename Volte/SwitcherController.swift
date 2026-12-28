@@ -13,6 +13,8 @@ final class SwitcherController: ObservableObject {
     @Published private(set) var selected = 0
 
     private(set) var isOpen = false
+    /// True when opened by holding Cmd: releasing it switches. False when opened from the menu.
+    private(set) var heldTrigger = false
     private(set) var columns = 4
     private var loaded = false
     private var pendingSteps = 0
@@ -20,6 +22,12 @@ final class SwitcherController: ObservableObject {
     private var session = 0
     private var panel: SwitcherPanel?
     private var clickMonitor: Any?
+    private var watchdog: Timer?
+    private var openedAt = Date()
+    private var mouseAtOpen = NSPoint.zero
+
+    /// The panel is on screen (the window list has loaded).
+    var isShown: Bool { isOpen && panel?.isVisible == true }
 
     // MARK: Tile and grid sizes, shared with the view
     static let tileWidth: CGFloat = 236
@@ -27,14 +35,18 @@ final class SwitcherController: ObservableObject {
     static let spacing: CGFloat = 12
     static let padding: CGFloat = 20
 
-    func open(backwards: Bool) {
+    func open(backwards: Bool, heldTrigger: Bool = false) {
         guard !isOpen else { return }
         isOpen = true
+        self.heldTrigger = heldTrigger
+        openedAt = Date()
+        mouseAtOpen = NSEvent.mouseLocation
         loaded = false
         pendingCommit = false
         pendingSteps = backwards ? -1 : 1
         session += 1
         let current = session
+        startWatchdog()
         Task { @MainActor in
             let t0 = Date()
             let found = await WindowSource.windows()
@@ -53,7 +65,11 @@ final class SwitcherController: ObservableObject {
 
     func step(_ delta: Int) {
         guard isOpen else { return }
-        guard loaded else { pendingSteps += delta; return }
+        guard loaded else {
+            // After an early Cmd release the switch is already decided; later Tabs don't count.
+            if !pendingCommit { pendingSteps += delta }
+            return
+        }
         guard !windows.isEmpty else { return }
         selected = Self.wrap(selected + delta, windows.count)
     }
@@ -63,12 +79,27 @@ final class SwitcherController: ObservableObject {
         selected = index
     }
 
+    /// Hover selects only once the mouse has moved since opening, so a tile that appears under a
+    /// still pointer can't steal the selection.
+    func hoverSelect(_ index: Int) {
+        let now = NSEvent.mouseLocation
+        guard hypot(now.x - mouseAtOpen.x, now.y - mouseAtOpen.y) > 3 else { return }
+        select(index)
+    }
+
+    /// Switches if Cmd is no longer held, in case its release was missed (tap disabled, secure input).
+    func reconcileTrigger() {
+        guard isOpen, heldTrigger, !CGEventSource.flagsState(.combinedSessionState).contains(.maskCommand) else { return }
+        commit()
+    }
+
     func commit() {
         guard isOpen else { return }
         guard loaded else { pendingCommit = true; return }
         let target = windows.indices.contains(selected) ? windows[selected] : nil
         close()
-        if let target { WindowActivator.activate(target) }
+        // Accessibility calls can be slow when the target app is busy, so keep them off the main thread.
+        if let target { DispatchQueue.global(qos: .userInteractive).async { WindowActivator.activate(target) } }
     }
 
     func pick(_ index: Int) {
@@ -80,10 +111,30 @@ final class SwitcherController: ObservableObject {
 
     private func close() {
         isOpen = false
+        heldTrigger = false
         session += 1
+        watchdog?.invalidate()
+        watchdog = nil
         panel?.orderOut(nil)
+        windows = []
+        previews = [:]
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
         clickMonitor = nil
+    }
+
+    /// While open: catches a missed Cmd release, and gives up if the window list takes too long.
+    private func startWatchdog() {
+        watchdog?.invalidate()
+        watchdog = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.reconcileTrigger()
+                if self.isOpen, !self.loaded, Date().timeIntervalSince(self.openedAt) > 2 {
+                    log.notice("window list timed out")
+                    self.cancel()
+                }
+            }
+        }
     }
 
     private func loadPreviews(for current: Int) {
@@ -103,7 +154,7 @@ final class SwitcherController: ObservableObject {
         let rows = Int(ceil(Double(count) / Double(columns)))
         let width = CGFloat(columns) * Self.tileWidth + CGFloat(columns - 1) * Self.spacing + Self.padding * 2
         let fullHeight = CGFloat(rows) * Self.tileHeight + CGFloat(rows - 1) * Self.spacing + Self.padding * 2
-        let height = min(fullHeight, screen.visibleFrame.height * 0.85)
+        let height = min(fullHeight, (screen.visibleFrame.height * 0.85).rounded(.down))
 
         let panel = self.panel ?? SwitcherPanel()
         self.panel = panel
@@ -112,7 +163,10 @@ final class SwitcherController: ObservableObject {
         // No panel behind the tiles: each tile draws its own glass, as Control Centre does.
         panel.contentView = host
         let visible = screen.visibleFrame
-        panel.setFrame(NSRect(x: visible.midX - width / 2, y: visible.midY - height / 2, width: width, height: height), display: true)
+        // Whole-pixel frame, so text stays sharp on non-Retina screens.
+        let frame = screen.backingAlignedRect(NSRect(x: visible.midX - width / 2, y: visible.midY - height / 2, width: width, height: height),
+                                              options: .alignAllEdgesNearest)
+        panel.setFrame(frame, display: true)
         panel.orderFrontRegardless()
         log.notice("shown \(self.windows.count, privacy: .public) windows, cols \(self.columns, privacy: .public), frame \(NSStringFromRect(panel.frame), privacy: .public), visible \(panel.isVisible, privacy: .public), onscreen \(panel.occlusionState.contains(.visible), privacy: .public), level \(panel.level.rawValue, privacy: .public)")
 

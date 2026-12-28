@@ -16,7 +16,7 @@ struct SwitcherView: View {
                            isSelected: index == controller.selected)
                     .id(window.id)
                     .onTapGesture { controller.pick(index) }
-                    .onHover { inside in if inside { controller.select(index) } }
+                    .onHover { inside in if inside { controller.hoverSelect(index) } }
             }
         }
         }

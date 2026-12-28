@@ -32,7 +32,7 @@ While Volte runs it takes over Cmd+Tab. Quit it from the **V** menu to get the s
    xcodebuild -project Volte.xcodeproj -scheme Volte -configuration Release -derivedDataPath build -allowProvisioningUpdates build
    ```
 
-   If you're not me, set your own team first: open `Volte.xcodeproj` in Xcode, select the Volte target, then Signing & Capabilities, and pick your team.
+   If you're not me, use your own team: add `DEVELOPMENT_TEAM=<your team ID>` to the end of that line, or open `Volte.xcodeproj` in Xcode, select the Volte target, then Signing & Capabilities, and pick your team.
 
 2. Copy it into Applications and open it:
 
@@ -48,6 +48,10 @@ While Volte runs it takes over Cmd+Tab. Quit it from the **V** menu to get the s
    The **V** menu shows "Cmd+Tab is on" once Accessibility is granted.
 
 4. Start it at login: **System Settings → General → Login Items & Extensions**, click **+** under "Open at Login" and choose Volte.
+
+## Privacy
+
+To catch Cmd+Tab, Volte's keyboard tap sees every key press while it runs. It acts only on Cmd+Tab and the keys used while the switcher is open, and stores and sends nothing. Window previews are captured when you open the switcher, kept in memory only, and dropped when it closes. Volte makes no network connections.
 
 ## Update
 
@@ -73,7 +77,9 @@ tccutil reset All com.carmelovarela.volte
 - **Cmd+Tab shows the normal app switcher.** Volte isn't running, or Accessibility isn't granted. Check the **V** menu.
 - **No previews, just icons.** Screen Recording isn't granted, or was granted after Volte started: quit and reopen it.
 - **Permissions keep asking again after a rebuild.** The app was signed differently (for example "Sign to Run Locally"). Build with your team set, as in step 1, so every build has the same signature.
-- **A window is missing.** Volte shows windows on the current Space only. Full-screen apps live on their own Space.
+- **A window is missing.** Volte shows windows on the current Space only, plus minimised ones. Full-screen apps live on their own Space, and apps hidden with Cmd+H or with no open window don't appear yet.
+- **The keyboard acts strangely.** Quit Volte from the **V** menu, or run `pkill -x Volte` in Terminal. Cmd+Tab goes back to the system switcher straight away.
+- **Taking away Accessibility.** Quit Volte first. If you forget, Volte notices within two seconds and stops listening to the keyboard.
 
 ## For development
 
