@@ -96,15 +96,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !trusted && hotkey.isRunning { hotkey.stop(); controller.cancel() }
     }
 
-    /// The menu: Open switcher, the switches, permission lines only while one is missing, Quit.
+    /// The menu: Open switcher, the three switches, permission lines only while one is missing, Quit.
     private func buildMenu(_ menu: NSMenu) {
         menu.removeAllItems()
         menu.addItem(item("Open switcher", #selector(showSwitcher)))
         menu.addItem(.separator())
-        menu.addItem(.sectionHeader(title: "Show in the switcher"))
-        menu.addItem(item("Minimised windows", #selector(toggleMinimised), on: Settings.showMinimised))
-        menu.addItem(item("Hidden apps", #selector(toggleHidden), on: Settings.showHidden))
-        menu.addItem(item("App names", #selector(toggleAppNames), on: Settings.showAppNames))
+        menu.addItem(item("Show minimised windows", #selector(toggleMinimised), on: Settings.showMinimised))
+        menu.addItem(item("Show hidden apps", #selector(toggleHidden), on: Settings.showHidden))
+        menu.addItem(item("Show app names", #selector(toggleAppNames), on: Settings.showAppNames))
         menu.addItem(.separator())
         if !Permissions.accessibility || !Permissions.screenRecording {
             menu.addItem(.sectionHeader(title: "Needs your OK"))
