@@ -1,36 +1,105 @@
 # Volte
 
-A minimal Cmd+Tab replacement for macOS that switches between individual windows, with previews.
+A minimal Cmd+Tab replacement for macOS that switches between individual windows, not apps, with live previews on Liquid Glass.
 
 Named after *volte-face*: a quick turn.
 
-## How it works (v1)
+## What it does
 
-- Hold Cmd and press Tab to show the switcher; Tab again moves on, Shift+Tab goes back
-- Arrow keys move around the grid, Return or releasing Cmd switches, Esc cancels
-- Every window on the current Space, across all screens, as a grid of live previews on a Liquid Glass panel, with its title and app name
-- Minimised windows are included at the end, and switching to one un-minimises it
+- Hold **Cmd** and press **Tab** to show every window on the current Space, across all screens, as a grid of previews
+- **Tab** moves on, **Shift+Tab** goes back, the **arrow keys** move around the grid
+- Let go of **Cmd** (or press **Return**) to switch; **Esc** cancels
 - Hover a tile to select it, click it to switch
-- Menu bar item "V": permission status and "Show switcher"
+- Minimised windows come last, and switching to one brings it back
+- Each tile is its own piece of Liquid Glass, like Control Centre; the selected one glows in your accent colour
+- Lives in the menu bar as **V**: permission status, "Show switcher" and Quit. No Dock icon
 
-Volte takes over Cmd+Tab while it runs; quit it from the menu bar to get the system switcher back.
+While Volte runs it takes over Cmd+Tab. Quit it from the **V** menu to get the system switcher back.
 
-## Permissions
+## Requirements
 
-- **Accessibility**, to list and raise windows. On macOS 27.3 this is "System & App Protection Override" (shown as Device Control and Data Access in System Settings).
-- **Screen Recording**, for window previews.
+- macOS 27 or later
+- Xcode 27 or later, to build it
+- An Apple ID signed in to Xcode (a free account is fine), so the app is signed and its permissions survive rebuilds
 
-## Testing aids
+## Install
+
+1. Clone and build a release copy:
+
+   ```bash
+   git clone https://github.com/carmelovarela/volte.git
+   cd volte
+   xcodebuild -project Volte.xcodeproj -scheme Volte -configuration Release -derivedDataPath build -allowProvisioningUpdates build
+   ```
+
+   If you're not me, set your own team first: open `Volte.xcodeproj` in Xcode, select the Volte target, then Signing & Capabilities, and pick your team.
+
+2. Copy it into Applications and open it:
+
+   ```bash
+   cp -R build/Build/Products/Release/Volte.app /Applications/
+   open /Applications/Volte.app
+   ```
+
+3. Grant the two permissions when asked, or from the **V** menu:
+   - **Accessibility**, to catch Cmd+Tab and to list and raise windows. On macOS 27.3 System Settings calls this *Device Control and Data Access* (the prompt may say *System & App Protection Override*).
+   - **Screen Recording**, for the window previews. Without it Volte still works, with app icons instead of previews.
+
+   The **V** menu shows "Cmd+Tab is on" once Accessibility is granted.
+
+4. Start it at login: **System Settings → General → Login Items & Extensions**, click **+** under "Open at Login" and choose Volte.
+
+## Update
+
+```bash
+cd volte
+git pull
+xcodebuild -project Volte.xcodeproj -scheme Volte -configuration Release -derivedDataPath build -allowProvisioningUpdates build
+osascript -e 'quit app "Volte"'
+rm -rf /Applications/Volte.app && cp -R build/Build/Products/Release/Volte.app /Applications/
+open /Applications/Volte.app
+```
+
+## Uninstall
+
+Quit Volte from the **V** menu, remove it from Login Items, then delete `/Applications/Volte.app`. To clear its permissions too:
+
+```bash
+tccutil reset All com.carmelovarela.volte
+```
+
+## Troubleshooting
+
+- **Cmd+Tab shows the normal app switcher.** Volte isn't running, or Accessibility isn't granted. Check the **V** menu.
+- **No previews, just icons.** Screen Recording isn't granted, or was granted after Volte started: quit and reopen it.
+- **Permissions keep asking again after a rebuild.** The app was signed differently (for example "Sign to Run Locally"). Build with your team set, as in step 1, so every build has the same signature.
+- **A window is missing.** Volte shows windows on the current Space only. Full-screen apps live on their own Space.
+
+## For development
+
+Open `Volte.xcodeproj` and run, or build Debug from the command line:
+
+```bash
+xcodebuild -project Volte.xcodeproj -scheme Volte -configuration Debug -derivedDataPath build -allowProvisioningUpdates build
+```
+
+Testing aids, passed as launch arguments:
 
 - `--show-switcher` opens the switcher at launch
-- `--snapshot <path>` saves a picture of the open panel two seconds later
+- `--snapshot <path>` saves a picture of the open switcher, with the desktop around it, two seconds later
 
-## Build
-
-Open `Volte.xcodeproj` in Xcode 27 and run, or:
-
-```
-xcodebuild -project Volte.xcodeproj -scheme Volte -derivedDataPath build build
+```bash
+open build/Build/Products/Debug/Volte.app --args --show-switcher --snapshot /tmp/volte.png
 ```
 
-Requires macOS 27.
+### Code map
+
+| File | What it does |
+|---|---|
+| `main.swift`, `AppDelegate.swift` | Menu bar app, permission checks, menu |
+| `HotkeyMonitor.swift` | Event tap that catches Cmd+Tab and the keys used while the switcher is open |
+| `SwitcherController.swift` | Opens, steps, commits and closes the switcher; the floating panel |
+| `SwitcherView.swift` | The grid of glass tiles |
+| `WindowSource.swift` | Lists windows and captures previews |
+| `WindowActivator.swift` | Raises and focuses the chosen window |
+| `Permissions.swift` | Accessibility and Screen Recording checks |
