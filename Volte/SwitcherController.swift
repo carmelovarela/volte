@@ -107,9 +107,14 @@ final class SwitcherController: ObservableObject {
 
         let panel = self.panel ?? SwitcherPanel()
         self.panel = panel
-        let host = NSHostingView(rootView: SwitcherView(controller: self, columns: columns))
+        let host = NSHostingView(rootView: SwitcherView(controller: self, columns: columns, scrolls: fullHeight > height))
         host.frame = NSRect(x: 0, y: 0, width: width, height: height)
-        panel.contentView = host
+        // Clear Liquid Glass, the most transparent variant, drawn by AppKit's native glass view.
+        let glass = NSGlassEffectView(frame: host.frame)
+        glass.style = .clear
+        glass.cornerRadius = 22
+        glass.contentView = host
+        panel.contentView = glass
         let visible = screen.visibleFrame
         panel.setFrame(NSRect(x: visible.midX - width / 2, y: visible.midY - height / 2, width: width, height: height), display: true)
         panel.orderFrontRegardless()
@@ -120,22 +125,29 @@ final class SwitcherController: ObservableObject {
         }
     }
 
-    /// Testing aid: saves what the panel looks like on screen, glass included.
+    /// Testing aid: saves what the panel looks like on screen, with the desktop around it, glass included.
     func snapshotPanel(to url: URL) async {
-        guard let panel, panel.isVisible else { log.notice("snapshot: no panel"); return }
-        log.notice("snapshot: frame \(NSStringFromRect(panel.frame), privacy: .public) occlusion visible \(panel.occlusionState.contains(.visible), privacy: .public), alpha \(panel.alphaValue, privacy: .public)")
-        if let info = (CGWindowListCopyWindowInfo([.optionIncludingWindow], CGWindowID(panel.windowNumber)) as? [[String: Any]])?.first {
-            log.notice("snapshot: number \(panel.windowNumber, privacy: .public) onscreen \(String(describing: info[kCGWindowIsOnscreen as String]), privacy: .public) bounds \(String(describing: info[kCGWindowBounds as String]), privacy: .public) alpha \(String(describing: info[kCGWindowAlpha as String]), privacy: .public) layer \(String(describing: info[kCGWindowLayer as String]), privacy: .public) sharing \(String(describing: info[kCGWindowSharingState as String]), privacy: .public)")
-        } else { log.notice("snapshot: no window server entry for \(panel.windowNumber, privacy: .public)") }
-        log.notice("snapshot: screens \(NSScreen.screens.map { NSStringFromRect($0.frame) }.joined(separator: " "), privacy: .public); space active \(panel.isOnActiveSpace, privacy: .public)")
+        guard let panel, panel.isVisible, let screen = panel.screen ?? NSScreen.main else { log.notice("snapshot: no panel"); return }
         guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true),
-              let sc = content.windows.first(where: { $0.windowID == CGWindowID(panel.windowNumber) }) else { log.notice("snapshot: window not shareable"); return }
+              let display = content.displays.first(where: { $0.displayID == (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID) }) ?? content.displays.first
+        else { log.notice("snapshot: no display"); return }
+        // Display-space rect (top-left origin) around the panel, with a margin of desktop.
+        let margin: CGFloat = 60
+        let f = panel.frame.insetBy(dx: -margin, dy: -margin)
+        let rect = CGRect(x: f.minX - screen.frame.minX, y: screen.frame.maxY - f.maxY, width: f.width, height: f.height)
         let config = SCStreamConfiguration()
-        config.width = Int(panel.frame.width * 2); config.height = Int(panel.frame.height * 2)
-        guard let cg = try? await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: sc), configuration: config) else { log.notice("snapshot: capture failed"); return }
-        let rep = NSBitmapImageRep(cgImage: cg)
-        try? rep.representation(using: .png, properties: [:])?.write(to: url)
-        log.notice("snapshot: saved")
+        config.sourceRect = rect
+        config.width = Int(rect.width * screen.backingScaleFactor)
+        config.height = Int(rect.height * screen.backingScaleFactor)
+        config.showsCursor = false
+        let filter = SCContentFilter(display: display, excludingWindows: [])
+        do {
+            let cg = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+            try NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])?.write(to: url)
+            log.notice("snapshot: saved \(cg.width, privacy: .public)x\(cg.height, privacy: .public)")
+        } catch {
+            log.notice("snapshot: failed \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     private static func wrap(_ value: Int, _ count: Int) -> Int {
@@ -150,6 +162,7 @@ final class SwitcherPanel: NSPanel {
         isOpaque = false
         backgroundColor = .clear
         hasShadow = true
+        appearance = NSAppearance(named: .darkAqua)
         level = .popUpMenu
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
         isMovable = false

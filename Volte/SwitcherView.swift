@@ -1,36 +1,45 @@
 import SwiftUI
 
-/// The grid of window tiles on a Liquid Glass panel (Rev 1, option A on the design canvas).
+/// The grid of window tiles (Rev 1, option A on the design canvas). The panel puts it on clear Liquid Glass.
 struct SwitcherView: View {
     @ObservedObject var controller: SwitcherController
     let columns: Int
+    let scrolls: Bool
+
+    private var grid: some View {
+        LazyVGrid(columns: gridColumns, spacing: SwitcherController.spacing) {
+            ForEach(Array(controller.windows.enumerated()), id: \.element.id) { index, window in
+                WindowTile(window: window,
+                           preview: controller.previews[window.id],
+                           isSelected: index == controller.selected)
+                    .id(window.id)
+                    .onTapGesture { controller.pick(index) }
+                    .onHover { inside in if inside { controller.select(index) } }
+            }
+        }
+        .padding(SwitcherController.padding)
+    }
 
     private var gridColumns: [GridItem] {
         Array(repeating: GridItem(.fixed(SwitcherController.tileWidth), spacing: SwitcherController.spacing), count: columns)
     }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.vertical, showsIndicators: false) {
-                LazyVGrid(columns: gridColumns, spacing: SwitcherController.spacing) {
-                    ForEach(Array(controller.windows.enumerated()), id: \.element.id) { index, window in
-                        WindowTile(window: window,
-                                   preview: controller.previews[window.id],
-                                   isSelected: index == controller.selected)
-                            .id(window.id)
-                            .onTapGesture { controller.pick(index) }
-                            .onHover { inside in if inside { controller.select(index) } }
-                    }
+        Group {
+            if scrolls {
+                // Only when the grid is taller than the screen allows.
+                ScrollViewReader { proxy in
+                    ScrollView(.vertical, showsIndicators: false) { grid }
+                        .scrollContentBackground(.hidden)
+                        .onChange(of: controller.selected) { _, newValue in
+                            guard controller.windows.indices.contains(newValue) else { return }
+                            proxy.scrollTo(controller.windows[newValue].id)
+                        }
                 }
-                .padding(SwitcherController.padding)
-            }
-            .onChange(of: controller.selected) { _, newValue in
-                guard controller.windows.indices.contains(newValue) else { return }
-                proxy.scrollTo(controller.windows[newValue].id)
+            } else {
+                grid
             }
         }
-        // Clear glass: the most transparent Liquid Glass variant.
-        .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay {
             if controller.windows.isEmpty {
                 Text("No windows to switch to").font(.system(size: 14)).foregroundStyle(.secondary)
@@ -67,9 +76,7 @@ private struct WindowTile: View {
                 }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(window.title).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.tail)
-                        .shadow(color: .black.opacity(0.35), radius: 2)
                     Text(window.appName).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
-                        .shadow(color: .black.opacity(0.35), radius: 2)
                 }
             }
             .frame(width: 220, alignment: .leading)
@@ -81,3 +88,4 @@ private struct WindowTile: View {
         .contentShape(Rectangle())
     }
 }
+
