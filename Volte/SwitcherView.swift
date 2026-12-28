@@ -93,11 +93,41 @@ private struct WindowTile: View {
         // accent fill inside the glass instead.
         .background(Color(nsColor: .controlAccentColor).opacity(isSelected ? 0.42 : 0),
                     in: RoundedRectangle(cornerRadius: 30, style: .continuous))
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+        .modifier(TileGlass(shape: RoundedRectangle(cornerRadius: 30, style: .continuous)))
         .contentShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
     }
 }
 
+/// The tile's Liquid Glass. Testing: VOLTE_GLASS=regular|clear|clear-rim|clear-dim picks a look in Debug builds.
+private struct TileGlass<S: InsettableShape>: ViewModifier {
+    let shape: S
+    private var look: String {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["VOLTE_GLASS"] ?? "clear-dim"
+        #else
+        "clear-dim"
+        #endif
+    }
+
+    func body(content: Content) -> some View {
+        switch look {
+        case "regular": content.glassEffect(.regular, in: shape)
+        case "clear": content.glassEffect(.clear, in: shape)
+        case "clear-rim":
+            content
+                .glassEffect(.clear, in: shape)
+                .overlay { shape.strokeBorder(Color.white.opacity(0.32), lineWidth: 1) }
+        default:
+            // Clear glass bends more of what's behind it. A light dimming keeps white text readable over
+            // bright windows, and a thin lit rim catches the edge like real glass.
+            content
+                .background(Color.black.opacity(0.22), in: shape)
+                .glassEffect(.clear, in: shape)
+                .overlay { shape.strokeBorder(Color.white.opacity(0.5), lineWidth: 1) }
+                .overlay { shape.inset(by: 1).strokeBorder(Color.white.opacity(0.12), lineWidth: 1) }
+        }
+    }
+}
 
 private extension SwitcherWindow {
     /// A word under the icon for windows that have no live preview.
