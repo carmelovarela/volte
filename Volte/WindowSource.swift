@@ -30,6 +30,13 @@ enum Settings {
     static let glassDarknessKey = "glassDarkness"
     /// How much to darken the glass, 0 (none: it takes on the brightness of what's behind, like Control Centre)
     /// to 0.6. Set with the slider in the menu.
+    static let glassFrostKey = "glassFrost"
+    /// How frosted the glass is, 0 (clear: the desktop shows through, bent at the edges) to 1 (frosted like
+    /// Control Centre). Set with the Frost slider in the menu.
+    static var glassFrost: Double {
+        get { min(1, max(0, UserDefaults.standard.double(forKey: glassFrostKey))) }
+        set { UserDefaults.standard.set(min(1, max(0, newValue)), forKey: glassFrostKey) }
+    }
     static var glassDarkness: Double {
         get { min(0.6, max(0, UserDefaults.standard.double(forKey: glassDarknessKey))) }
         set { UserDefaults.standard.set(min(0.6, max(0, newValue)), forKey: glassDarknessKey) }

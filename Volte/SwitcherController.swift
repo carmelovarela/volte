@@ -224,6 +224,9 @@ final class SwitcherController: ObservableObject {
                                               options: .alignAllEdgesNearest)
         panel.setFrame(frame, display: true)
         panel.orderFrontRegardless()
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["VOLTE_BACKDROP"] == "1" { showTestBackdrop(behind: panel, on: screen) }
+        #endif
         log.notice("shown \(self.windows.count, privacy: .public) windows, cols \(self.columns, privacy: .public), frame \(NSStringFromRect(panel.frame), privacy: .public), visible \(panel.isVisible, privacy: .public), onscreen \(panel.occlusionState.contains(.visible), privacy: .public), level \(panel.level.rawValue, privacy: .public)")
 
         clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
@@ -232,6 +235,35 @@ final class SwitcherController: ObservableObject {
     }
 
     #if DEBUG
+    private static var backdrop: NSWindow?
+    /// Testing aid: a busy, colourful window just under the panel, to judge how see-through the glass is.
+    private func showTestBackdrop(behind panel: NSPanel, on screen: NSScreen) {
+        let frame = panel.frame.insetBy(dx: -80, dy: -80)
+        let window = Self.backdrop ?? NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+        Self.backdrop = window
+        window.setFrame(frame, display: true)
+        window.level = NSWindow.Level(rawValue: panel.level.rawValue - 1)
+        let view = NSView(frame: NSRect(origin: .zero, size: frame.size))
+        view.wantsLayer = true
+        view.layer?.backgroundColor = NSColor.white.cgColor
+        let colours: [NSColor] = [.systemRed, .systemOrange, .systemYellow, .systemGreen, .systemBlue, .systemPurple]
+        for i in 0..<12 {
+            let stripe = CALayer()
+            stripe.backgroundColor = colours[i % colours.count].cgColor
+            stripe.frame = CGRect(x: CGFloat(i) * frame.width / 12, y: 0, width: frame.width / 24, height: frame.height)
+            view.layer?.addSublayer(stripe)
+        }
+        for row in 0..<14 {
+            let text = NSTextField(labelWithString: String(repeating: "The quick brown fox jumps over the lazy dog. ", count: 6))
+            text.font = .systemFont(ofSize: 22, weight: .bold)
+            text.textColor = .black
+            text.frame = NSRect(x: 0, y: CGFloat(row) * 44, width: frame.width, height: 30)
+            view.addSubview(text)
+        }
+        window.contentView = view
+        window.orderFrontRegardless()
+    }
+
     /// Testing aid: saves what the panel looks like on screen, with the desktop around it, glass included.
     func snapshotPanel(to url: URL) async {
         guard let panel, panel.isVisible, let screen = panel.screen ?? NSScreen.main else { log.notice("snapshot: no panel"); return }

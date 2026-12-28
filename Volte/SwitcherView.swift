@@ -98,25 +98,16 @@ private struct WindowTile: View {
     }
 }
 
-/// The tile's Liquid Glass, made to match Control Centre: frosted glass that blurs and bends what's behind it
-/// at the edges, with its own lit rim, and takes on the brightness of what's behind it (light over light
-/// windows, dark over dark). The menu's Glass slider darkens it. Testing: VOLTE_GLASS=dimmed|clear picks another look in Debug builds.
+/// The tile's Liquid Glass: clear glass that shows the desktop through it and bends it at the lit edges.
+/// The menu's sliders add frost (towards Control Centre's frosted look) and darkening.
 private struct TileGlass<S: InsettableShape>: ViewModifier {
     let shape: S
-    private var look: String {
-        #if DEBUG
-        ProcessInfo.processInfo.environment["VOLTE_GLASS"] ?? "regular"
-        #else
-        "regular"
-        #endif
-    }
 
     func body(content: Content) -> some View {
-        switch look {
-        case "dimmed": content.background(Color.black.opacity(0.25), in: shape).glassEffect(.regular, in: shape)
-        case "clear": content.background(Color.black.opacity(0.22), in: shape).glassEffect(.clear, in: shape)
-        default: content.background(Color.black.opacity(Settings.glassDarkness), in: shape).glassEffect(.regular, in: shape)
-        }
+        content
+            .background(Color.black.opacity(Settings.glassDarkness), in: shape)
+            .background { shape.fill(.ultraThinMaterial).opacity(Settings.glassFrost) }
+            .glassEffect(.clear, in: shape)
     }
 }
 
