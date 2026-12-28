@@ -97,6 +97,9 @@ enum AX {
 /// app if needed. Called off the main thread.
 enum WindowActivator {
     static func activate(_ window: SwitcherWindow) {
+        let t0 = Date()
+        var marks: [String] = []
+        func mark(_ name: String) { marks.append("\(name) \(Int(Date().timeIntervalSince(t0) * 1000))") }
         let running = NSRunningApplication(processIdentifier: window.pid)
         if window.place == .hidden || running?.isHidden == true { running?.unhide() }
 
@@ -104,9 +107,11 @@ enum WindowActivator {
         AXUIElementSetMessagingTimeout(app, 0.5)
         // An app's window list only has windows on the current Space; reach the others directly.
         let elements = AX.windows(of: app)
+        mark("list")
         let element = elements.first { AX.windowID($0) == window.id }
             ?? AX.windowAnywhere(pid: window.pid, id: window.id)
             ?? elements.first { AX.string($0, kAXTitleAttribute) == window.title }
+        mark(element == nil ? "no element" : "element")
         if let element, window.isMinimized || AX.bool(element, kAXMinimizedAttribute) {
             AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
         }
@@ -115,9 +120,14 @@ enum WindowActivator {
             AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
             AXUIElementPerformAction(element, kAXRaiseAction as CFString)
         }
+        mark("raise")
         // Makes this exact window key, for apps with several windows.
         Spaces.focus(window: window.id, pid: window.pid)
+        mark("focus")
         AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
-        running?.activate()
+        mark("frontmost")
+        let activated = running?.activate() ?? false
+        mark("activate")
+        log.notice("switch to \(window.id, privacy: .public): \(marks.joined(separator: ", "), privacy: .public) ms, activate \(activated, privacy: .public)")
     }
 }
