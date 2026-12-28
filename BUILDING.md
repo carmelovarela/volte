@@ -34,7 +34,7 @@ Debug builds only. Launch arguments:
 
 - `--show-switcher` opens the switcher at launch
 - `--snapshot <path>` saves a picture of the open switcher, with the desktop around it, two seconds later
-- `--list-windows` prints how long listing windows takes (once cold, then three times warm) and each window the switcher would show and where it is (here, other Space, minimised, hidden), with whether each one gets a preview, then quits
+- `--list-windows` prints how long listing windows takes (once cold, then three times warm) and each window the switcher would show and where it is (here, other Space, minimised, hidden), with whether each one gets a preview, then quits. With `VOLTE_LIST_AGAIN=<seconds>` it waits and lists once more in the same process, to test after moving to another Space
 - `--print-menu` prints the menu bar menu as it would look now, then quits
 - `--switch-other-space` switches to the first window on another Space, the same way Cmd+Tab does, and prints the Spaces before and after
 

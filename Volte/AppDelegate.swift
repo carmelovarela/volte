@@ -18,12 +18,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { @MainActor in
                 print("current Spaces: \(Spaces.currentSpaceIDs().sorted()); \(Spaces.report)")
                 let t0 = Date()
-                let listed = await WindowSource.windows()
+                var listed = await WindowSource.windows()
                 print("listed in \(Int(Date().timeIntervalSince(t0) * 1000)) ms (first time, cold)")
                 for _ in 1...3 {
                     let t1 = Date()
-                    _ = await WindowSource.windows()
+                    listed = await WindowSource.windows()
                     print("listed again in \(Int(Date().timeIntervalSince(t1) * 1000)) ms")
+                }
+                // VOLTE_LIST_AGAIN=<seconds>: wait, then list once more in this same process (to test across Spaces).
+                if let wait = ProcessInfo.processInfo.environment["VOLTE_LIST_AGAIN"].flatMap(Double.init) {
+                    try? await Task.sleep(for: .seconds(wait))
+                    listed = await WindowSource.windows()
+                    print("listed again after \(wait) s, on Spaces \(Spaces.currentSpaceIDs().sorted())")
                 }
                 let content = await WindowSource.shareableContent()
                 for w in listed {

@@ -19,12 +19,14 @@ enum AX {
     /// Finds a window's accessibility element even when it's on another Space, by trying the
     /// app's element IDs in turn. Slower than the window list, so only used when that misses.
     static func windowAnywhere(pid: pid_t, id: CGWindowID) -> AXUIElement? {
-        scan(pid: pid, for: [id])[id]
+        scan(pid: pid, for: [id]).found[id]
     }
 
     /// Looks up several windows of one app at once, the same way. Stops once all are found.
-    static func scan(pid: pid_t, for ids: Set<CGWindowID>, limit: UInt64 = 1500) -> [CGWindowID: AXUIElement] {
+    /// `answered` is false when the app never replied, so missing windows can't be judged.
+    static func scan(pid: pid_t, for ids: Set<CGWindowID>, limit: UInt64 = 1500) -> (found: [CGWindowID: AXUIElement], answered: Bool) {
         var found: [CGWindowID: AXUIElement] = [:]
+        var answered = false
         var token = Data(count: 20)
         token.withUnsafeMutableBytes { raw in
             raw.storeBytes(of: pid, toByteOffset: 0, as: Int32.self)
@@ -39,11 +41,12 @@ enum AX {
             let result = AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role)
             // The app stopped answering: give up rather than wait on every remaining ID.
             if result == .cannotComplete { break }
+            if result == .success { answered = true }
             guard result == .success, role as? String == kAXWindowRole,
                   let id = windowID(element), ids.contains(id), found[id] == nil else { continue }
             found[id] = element
         }
-        return found
+        return (found, answered)
     }
 
     /// A real window a person would switch to, not a toolbar strip, tooltip or other helper.

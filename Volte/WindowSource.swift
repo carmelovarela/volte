@@ -128,9 +128,11 @@ enum WindowSource {
         var unlisted: [pid_t: Set<CGWindowID>] = [:]
         for w in candidates where known[w.id] == nil && !unresponsive.contains(w.pid) { unlisted[w.pid, default: []].insert(w.id) }
         for (pid, ids) in unlisted {
-            let found = AX.scan(pid: pid, for: ids)
+            let (found, answered) = AX.scan(pid: pid, for: ids)
             // If the app doesn't answer at all, keep its windows rather than lose them (and ask again next time).
-            guard !found.isEmpty else { continue }
+            // If it answers but has no such window, it's a helper, like the title bar strip a full-screen app
+            // slides down when the pointer touches the top of the screen.
+            guard answered else { continue }
             for id in ids { known[id] = found[id].map(AX.isSwitchable) ?? false }
         }
         let rejected = Set(candidates.filter { known[$0.id] == false }.map(\.id))
