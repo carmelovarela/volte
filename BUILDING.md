@@ -33,6 +33,7 @@ Launch arguments:
 - `--show-switcher` opens the switcher at launch
 - `--snapshot <path>` saves a picture of the open switcher, with the desktop around it, two seconds later
 - `--list-windows` prints each window the switcher would show and where it is (here, other Space, minimised, hidden), with whether each one gets a preview, then quits
+- `--print-menu` prints the menu bar menu as it would look now, then quits
 - `--switch-other-space` switches to the first window on another Space, the same way Cmd+Tab does, and prints the Spaces before and after
 
 Run these two on the binary inside the app, `build/Build/Products/Debug/Volte.app/Contents/MacOS/Volte`. They work while another copy of Volte is running

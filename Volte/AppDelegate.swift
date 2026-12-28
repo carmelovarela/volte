@@ -8,12 +8,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var hotkey = HotkeyMonitor(controller: controller)
     private var permissionTimer: Timer?
 
-    private let shortcutItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-    private let accessibilityItem = NSMenuItem(title: "", action: #selector(requestAccessibility), keyEquivalent: "")
-    private let screenItem = NSMenuItem(title: "", action: #selector(requestScreenRecording), keyEquivalent: "")
-    private let minimisedItem = NSMenuItem(title: "Show minimised windows", action: #selector(toggleMinimised), keyEquivalent: "")
-    private let hiddenItem = NSMenuItem(title: "Show hidden apps", action: #selector(toggleHidden), keyEquivalent: "")
-    private let appNamesItem = NSMenuItem(title: "Show app names", action: #selector(toggleAppNames), keyEquivalent: "")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // For testing: `--list-windows` prints what the switcher would show, then quits.
@@ -51,6 +45,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return
         }
+        // For testing: `--print-menu` prints the menu bar menu, then quits.
+        if CommandLine.arguments.contains("--print-menu") {
+            let menu = NSMenu()
+            buildMenu(menu)
+            for item in menu.items {
+                print(item.isSeparatorItem ? "---" : item.isSectionHeader ? "[\(item.title)]" : "\(item.state == .on ? "✓" : " ") \(item.title)\(item.keyEquivalent.isEmpty ? "" : "  ⌘" + item.keyEquivalent.uppercased())")
+            }
+            exit(0)
+        }
         // One copy only: two would both install keyboard taps.
         let others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
             .filter { $0 != NSRunningApplication.current }
@@ -62,29 +65,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let menu = NSMenu()
         menu.delegate = self
-        menu.addItem(NSMenuItem(title: "Volte", action: nil, keyEquivalent: ""))
-        menu.addItem(shortcutItem)
-        let preview = NSMenuItem(title: "Show switcher", action: #selector(showSwitcher), keyEquivalent: "")
-        preview.target = self
-        menu.addItem(preview)
-        menu.addItem(.separator())
-        minimisedItem.target = self
-        hiddenItem.target = self
-        appNamesItem.target = self
-        menu.addItem(minimisedItem)
-        menu.addItem(hiddenItem)
-        menu.addItem(appNamesItem)
-        menu.addItem(.separator())
-        accessibilityItem.target = self
-        screenItem.target = self
-        menu.addItem(accessibilityItem)
-        menu.addItem(screenItem)
-        menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Quit Volte", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        buildMenu(menu)
         statusItem.menu = menu
 
         startHotkeyWhenAllowed()
-        refreshItems()
 
         // For testing: `open Volte.app --args --show-switcher` opens the switcher at launch.
         if CommandLine.arguments.contains("--show-switcher") { showSwitcher() }
@@ -108,17 +92,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func syncHotkey() {
         let trusted = Permissions.accessibility
-        if trusted && !hotkey.isRunning { hotkey.start(); refreshItems() }
-        if !trusted && hotkey.isRunning { hotkey.stop(); controller.cancel(); refreshItems() }
+        if trusted && !hotkey.isRunning { hotkey.start() }
+        if !trusted && hotkey.isRunning { hotkey.stop(); controller.cancel() }
     }
 
-    private func refreshItems() {
-        shortcutItem.title = hotkey.isRunning ? "Cmd+Tab is on" : "Cmd+Tab waits for Accessibility"
-        accessibilityItem.title = Permissions.accessibility ? "Accessibility: granted" : "Grant Accessibility…"
-        minimisedItem.state = Settings.showMinimised ? .on : .off
-        hiddenItem.state = Settings.showHidden ? .on : .off
-        appNamesItem.state = Settings.showAppNames ? .on : .off
-        screenItem.title = Permissions.screenRecording ? "Screen Recording: granted" : "Grant Screen Recording… (for previews)"
+    /// The menu: Open switcher, the switches, permission lines only while one is missing, Quit.
+    private func buildMenu(_ menu: NSMenu) {
+        menu.removeAllItems()
+        menu.addItem(item("Open switcher", #selector(showSwitcher)))
+        menu.addItem(.separator())
+        menu.addItem(.sectionHeader(title: "Show in the switcher"))
+        menu.addItem(item("Minimised windows", #selector(toggleMinimised), on: Settings.showMinimised))
+        menu.addItem(item("Hidden apps", #selector(toggleHidden), on: Settings.showHidden))
+        menu.addItem(item("App names", #selector(toggleAppNames), on: Settings.showAppNames))
+        menu.addItem(.separator())
+        if !Permissions.accessibility || !Permissions.screenRecording {
+            menu.addItem(.sectionHeader(title: "Needs your OK"))
+            if !Permissions.accessibility { menu.addItem(item("Grant Accessibility…", #selector(requestAccessibility))) }
+            if !Permissions.screenRecording { menu.addItem(item("Grant Screen Recording…", #selector(requestScreenRecording))) }
+            menu.addItem(.separator())
+        }
+        menu.addItem(NSMenuItem(title: "Quit Volte", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+    }
+
+    private func item(_ title: String, _ action: Selector, on: Bool? = nil) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = self
+        if let on { item.state = on ? .on : .off }
+        return item
     }
 
     /// Opens the switcher without the shortcut; Esc or a click outside closes it, a click on a tile switches.
@@ -128,17 +129,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func toggleMinimised() {
         UserDefaults.standard.set(!Settings.showMinimised, forKey: Settings.showMinimisedKey)
-        refreshItems()
     }
 
     @objc private func toggleHidden() {
         UserDefaults.standard.set(!Settings.showHidden, forKey: Settings.showHiddenKey)
-        refreshItems()
     }
 
     @objc private func toggleAppNames() {
         UserDefaults.standard.set(!Settings.showAppNames, forKey: Settings.showAppNamesKey)
-        refreshItems()
     }
 
     /// The Grid app icon, drawn for the menu bar: four tiles, the picked one solid and the rest faint.
@@ -165,5 +163,5 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 extension AppDelegate: NSMenuDelegate {
-    func menuWillOpen(_ menu: NSMenu) { refreshItems() }
+    func menuNeedsUpdate(_ menu: NSMenu) { buildMenu(menu) }
 }

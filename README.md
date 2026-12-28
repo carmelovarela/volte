@@ -30,7 +30,7 @@ While Volte is running it takes over Cmd+Tab. Quit it from the Volte menu and th
    - **Screen Recording**, for the window previews. Without it Volte still works, with app icons instead of previews.
 5. To have Volte start with your Mac, go to **System Settings → General → Login Items & Extensions**, click **+** under "Open at Login" and choose Volte.
 
-The Volte menu says "Cmd+Tab is on" when everything is set.
+While a permission is missing, the Volte menu shows it under "Needs your OK". Once both are granted, that section goes away.
 
 **To remove Volte,** quit it from the Volte menu, take it out of Login Items and move it from Applications to the Bin.
 
