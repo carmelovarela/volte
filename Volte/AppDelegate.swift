@@ -60,6 +60,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return
         }
+        // For testing: `--switch-to <app>` switches to that app's first window here, then prints which app
+        // owns the front window every 50 ms for a second.
+        if let i = CommandLine.arguments.firstIndex(of: "--switch-to"), i + 1 < CommandLine.arguments.count {
+            let name = CommandLine.arguments[i + 1]
+            Task { @MainActor in
+                guard let target = await WindowSource.windows().first(where: { $0.appName == name && $0.place == .here }) else { print("no \(name) window here"); exit(0) }
+                let t0 = Date()
+                WindowActivator.activate(target)
+                var trace: [String] = []
+                for _ in 0..<20 {
+                    let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+                    let front = info.first { ($0[kCGWindowLayer as String] as? Int) == 0 && ($0[kCGWindowOwnerPID as String] as? pid_t) != ProcessInfo.processInfo.processIdentifier }
+                    trace.append("\(Int(Date().timeIntervalSince(t0) * 1000)):\((front?[kCGWindowOwnerName as String] as? String ?? "?").prefix(7))")
+                    try? await Task.sleep(for: .milliseconds(50))
+                }
+                print(trace.joined(separator: " "))
+                exit(0)
+            }
+            return
+        }
         // For testing: `--print-menu` prints the menu bar menu, then quits.
         if CommandLine.arguments.contains("--print-menu") {
             let menu = NSMenu()

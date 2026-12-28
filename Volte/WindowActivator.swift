@@ -115,19 +115,52 @@ enum WindowActivator {
         if let element, window.isMinimized || AX.bool(element, kAXMinimizedAttribute) {
             AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
         }
+        // Bring the app forward and make this exact window key first. Raising before this let Finder
+        // accept the switch and then stay behind about one time in five.
+        Spaces.focus(window: window.id, pid: window.pid)
+        mark("focus")
         // Raising the window, then activating its app, takes the screen to the window's Space.
         if let element {
             AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
             AXUIElementPerformAction(element, kAXRaiseAction as CFString)
         }
         mark("raise")
-        // Makes this exact window key, for apps with several windows.
-        Spaces.focus(window: window.id, pid: window.pid)
-        mark("focus")
         AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
         mark("frontmost")
         let activated = running?.activate() ?? false
         mark("activate")
         log.notice("switch to \(window.id, privacy: .public): \(marks.joined(separator: ", "), privacy: .public) ms, activate \(activated, privacy: .public)")
+
+    }
+
+    /// macOS sometimes accepts a switch and then leaves the old window in front (seen with Finder).
+    /// Checks shortly after and switches again if the window didn't come forward, unless a newer
+    /// switch has started since.
+    static func confirm(_ window: SwitcherWindow, stillCurrent: () -> Bool) {
+        for attempt in 1...2 {
+            Thread.sleep(forTimeInterval: 0.12)
+            guard stillCurrent() else { return }
+            let front = frontWindowPID()
+            if front == window.pid { return }
+            log.notice("switch to \(window.id, privacy: .public) didn't stick (front is pid \(front ?? 0, privacy: .public)); trying again, \(attempt, privacy: .public)")
+            let app = AXUIElementCreateApplication(window.pid)
+            AXUIElementSetMessagingTimeout(app, AX.timeout)
+            Spaces.focus(window: window.id, pid: window.pid)
+            if let element = AX.windows(of: app).first(where: { AX.windowID($0) == window.id }) {
+                AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
+                AXUIElementPerformAction(element, kAXRaiseAction as CFString)
+            }
+            AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+            _ = NSRunningApplication(processIdentifier: window.pid)?.activate()
+        }
+        if stillCurrent(), frontWindowPID() != window.pid { log.notice("switch to \(window.id, privacy: .public) still not in front after retries") }
+    }
+
+    /// The app that owns the frontmost normal window on screen.
+    private static func frontWindowPID() -> pid_t? {
+        let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        return info.first { ($0[kCGWindowLayer as String] as? Int) == 0 && ($0[kCGWindowOwnerPID as String] as? pid_t) != ownPID }
+            .flatMap { $0[kCGWindowOwnerPID as String] as? pid_t }
     }
 }

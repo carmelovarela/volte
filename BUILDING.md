@@ -35,10 +35,11 @@ Debug builds only. Launch arguments:
 - `--show-switcher` opens the switcher at launch
 - `--snapshot <path>` saves a picture of the open switcher, with the desktop around it, two seconds later
 - `--list-windows` prints how long listing windows takes (once cold, then three times warm) and each window the switcher would show and where it is (here, other Space, minimised, hidden), with whether each one gets a preview, then quits. With `VOLTE_LIST_AGAIN=<seconds>` it waits and lists once more in the same process, to test after moving to another Space
+- `--switch-to <app>` switches to that app's first window on this Space the same way Cmd+Tab does, then prints which app owns the front window every 50 ms for a second, then quits
 - `--print-menu` prints the menu bar menu as it would look now, then quits
 - `--switch-other-space` switches to the first window on another Space, the same way Cmd+Tab does, and prints the Spaces before and after
 
-Run `--list-windows`, `--print-menu` and `--switch-other-space` on the binary inside the app, `build/Build/Products/Debug/Volte.app/Contents/MacOS/Volte`. They work while another copy of Volte is running.
+Run `--list-windows`, `--switch-to`, `--print-menu` and `--switch-other-space` on the binary inside the app, `build/Build/Products/Debug/Volte.app/Contents/MacOS/Volte`. They work while another copy of Volte is running.
 
 Volte's log (`log stream --predicate 'subsystem == "com.carmelovarela.volte"'`) times every listing step by step, and notes when macOS switches the keyboard hook off.
 

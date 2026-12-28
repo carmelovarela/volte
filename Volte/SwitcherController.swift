@@ -119,13 +119,21 @@ final class SwitcherController: ObservableObject {
         // One switch at a time, in order, so a slow one can't land after a later one.
         switching = true
         lastSwitch = (target.id, Date())
+        let generation = Self.switchGeneration.withLock { $0 += 1; return $0 }
         Self.activation.async {
             WindowActivator.activate(target)
             DispatchQueue.main.async { MainActor.assumeIsolated { self.switching = false; self.replayQueued() } }
         }
+        // The check runs apart from switching, so quick taps never wait on it.
+        DispatchQueue.global(qos: .userInitiated).async {
+            Self.activation.sync {}
+            WindowActivator.confirm(target) { Self.switchGeneration.withLock { $0 } == generation }
+        }
     }
 
     private static let activation = DispatchQueue(label: "volte.activation", qos: .userInteractive)
+    /// Goes up with every switch, so a check for an older switch knows to stand down.
+    private static let switchGeneration = OSAllocatedUnfairLock(initialState: 0)
 
     /// Opens again for a Cmd+Tab that came in while the last switch was being made, so no press is lost.
     private func replayQueued() {
