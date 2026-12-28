@@ -6,13 +6,13 @@ Named after *volte-face*: a quick turn.
 
 ## What it does
 
-- Hold **Cmd** and press **Tab** to see every window on your current Space, across all your screens, with a preview of each
+- Hold **Cmd** and press **Tab** to see every window, across all your screens and Spaces, with a preview of each. Windows on the Space you're on come first
 - Keep tapping **Tab** to move on, **Shift+Tab** to go back, or use the **arrow keys**
-- Let go of **Cmd** to switch to the window you picked. **Esc** cancels
+- Let go of **Cmd** to switch to the window you picked, jumping to its Space if it's on another one. **Esc** cancels
 - Or just hover over a window and click it
-- Minimised windows are there too, at the end, and switching to one brings it back
+- Two switches in the menu add minimised windows and apps hidden with Cmd+H, at the end. Both are off to start with
 - Each window sits on its own piece of Liquid Glass, like Control Centre, and the one you've picked glows in your accent colour
-- Volte lives quietly in the menu bar as **V**. No Dock icon, no settings to fiddle with
+- Volte lives quietly in the menu bar as **V**. No Dock icon, and just those two switches
 
 While Volte is running it takes over Cmd+Tab. Quit it from the **V** menu and the normal Mac switcher is back.
 
@@ -46,11 +46,10 @@ Volte makes no network connections at all.
 
 Volte is deliberately small. It doesn't have:
 
-- Windows from other Spaces or from full-screen apps. It shows the Space you're on
-- Apps hidden with Cmd+H, or apps with no open window
+- Apps with no open window
 - Quitting or closing windows from the switcher
 - A choice of shortcut. It's always Cmd+Tab
-- Settings of any kind
+- Settings beyond the two menu switches
 
 ## Licence
 

@@ -32,22 +32,32 @@ enum AX {
     }
 }
 
-/// Brings one specific window to the front, un-minimising it if needed. Called off the main thread.
+/// Brings one specific window to the front, jumping to its Space, un-minimising it or showing its
+/// app if needed. Called off the main thread.
 enum WindowActivator {
     static func activate(_ window: SwitcherWindow) {
+        let running = NSRunningApplication(processIdentifier: window.pid)
+        if window.place == .hidden || running?.isHidden == true { running?.unhide() }
+
         let app = AXUIElementCreateApplication(window.pid)
         AXUIElementSetMessagingTimeout(app, 0.5)
+        // The accessibility API only sees windows on the current Space, so this finds nothing for
+        // a window on another Space; Spaces.focus handles that one.
         let elements = AX.windows(of: app)
         let element = elements.first { AX.windowID($0) == window.id }
-            ?? elements.first { AX.string($0, kAXTitleAttribute) == window.title }
+            ?? (window.place == .otherSpace ? nil : elements.first { AX.string($0, kAXTitleAttribute) == window.title })
+        if let element, window.isMinimized || AX.bool(element, kAXMinimizedAttribute) {
+            AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+        }
+
+        let focused = Spaces.focus(window: window.id, pid: window.pid)
         if let element {
-            if window.isMinimized || AX.bool(element, kAXMinimizedAttribute) {
-                AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
-            }
             AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
             AXUIElementPerformAction(element, kAXRaiseAction as CFString)
         }
-        AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
-        NSRunningApplication(processIdentifier: window.pid)?.activate()
+        if !focused {
+            AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+            running?.activate()
+        }
     }
 }

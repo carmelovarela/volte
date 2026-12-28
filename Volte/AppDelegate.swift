@@ -11,6 +11,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let shortcutItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let accessibilityItem = NSMenuItem(title: "", action: #selector(requestAccessibility), keyEquivalent: "")
     private let screenItem = NSMenuItem(title: "", action: #selector(requestScreenRecording), keyEquivalent: "")
+    private let minimisedItem = NSMenuItem(title: "Show minimised windows", action: #selector(toggleMinimised), keyEquivalent: "")
+    private let hiddenItem = NSMenuItem(title: "Show hidden apps", action: #selector(toggleHidden), keyEquivalent: "")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // One copy only: two would both install keyboard taps.
@@ -29,6 +31,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         preview.target = self
         menu.addItem(preview)
         menu.addItem(.separator())
+        minimisedItem.target = self
+        hiddenItem.target = self
+        menu.addItem(minimisedItem)
+        menu.addItem(hiddenItem)
+        menu.addItem(.separator())
         accessibilityItem.target = self
         screenItem.target = self
         menu.addItem(accessibilityItem)
@@ -40,6 +47,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         startHotkeyWhenAllowed()
         refreshItems()
 
+        // For testing: `--list-windows` prints what the switcher would show, then quits.
+        if CommandLine.arguments.contains("--list-windows") {
+            Task { @MainActor in
+                print("current Spaces: \(Spaces.currentSpaceIDs().sorted()), private calls available: \(Spaces.available)")
+                for w in await WindowSource.windows() { print("\(w.place)\t\(w.appName)\t\(w.title)") }
+                exit(0)
+            }
+            return
+        }
         // For testing: `open Volte.app --args --show-switcher` opens the switcher at launch.
         if CommandLine.arguments.contains("--show-switcher") { showSwitcher() }
         // For testing: `--snapshot <path>` also saves a picture of the open panel after 2 s.
@@ -69,12 +85,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func refreshItems() {
         shortcutItem.title = hotkey.isRunning ? "Cmd+Tab is on" : "Cmd+Tab waits for Accessibility"
         accessibilityItem.title = Permissions.accessibility ? "Accessibility: granted" : "Grant Accessibility…"
+        minimisedItem.state = Settings.showMinimised ? .on : .off
+        hiddenItem.state = Settings.showHidden ? .on : .off
         screenItem.title = Permissions.screenRecording ? "Screen Recording: granted" : "Grant Screen Recording… (for previews)"
     }
 
     /// Opens the switcher without the shortcut; Esc or a click outside closes it, a click on a tile switches.
     @objc private func showSwitcher() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [controller] in controller.open(backwards: false) }
+    }
+
+    @objc private func toggleMinimised() {
+        UserDefaults.standard.set(!Settings.showMinimised, forKey: Settings.showMinimisedKey)
+        refreshItems()
+    }
+
+    @objc private func toggleHidden() {
+        UserDefaults.standard.set(!Settings.showHidden, forKey: Settings.showHiddenKey)
+        refreshItems()
     }
 
     @objc private func requestAccessibility() { Permissions.requestAccessibility() }

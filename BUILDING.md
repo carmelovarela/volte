@@ -32,6 +32,7 @@ Launch arguments:
 
 - `--show-switcher` opens the switcher at launch
 - `--snapshot <path>` saves a picture of the open switcher, with the desktop around it, two seconds later
+- `--list-windows` prints each window the switcher would show and where it is (here, other Space, minimised, hidden), then quits. Run the binary inside the app directly, with no other copy of Volte running
 
 ```bash
 open build/Build/Products/Debug/Volte.app --args --show-switcher --snapshot /tmp/volte.png
@@ -51,6 +52,7 @@ open build/Build/Products/Debug/Volte.app --args --show-switcher --snapshot /tmp
 | `HotkeyMonitor.swift` | Event tap that catches Cmd+Tab and the keys used while the switcher is open |
 | `SwitcherController.swift` | Opens, steps, commits and closes the switcher; the floating panel |
 | `SwitcherView.swift` | The grid of glass tiles |
-| `WindowSource.swift` | Lists windows and captures previews |
+| `WindowSource.swift` | Lists windows and captures previews; the two menu switches |
 | `WindowActivator.swift` | Raises and focuses the chosen window |
+| `Spaces.swift` | Private window-server calls, looked up at run time: which Space a window is on, and jumping to it |
 | `Permissions.swift` | Accessibility and Screen Recording checks |

@@ -65,10 +65,10 @@ private struct WindowTile: View {
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .padding(6)
                 } else if let icon = window.icon {
-                    Image(nsImage: icon).resizable().frame(width: 56, height: 56).opacity(window.isMinimized ? 0.7 : 1)
+                    Image(nsImage: icon).resizable().frame(width: 56, height: 56).opacity(window.place == .minimised || window.place == .hidden ? 0.7 : 1)
                 }
-                if window.isMinimized {
-                    VStack { Spacer(); Text("Minimised").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).padding(.bottom, 8) }
+                if let badge = window.badge {
+                    VStack { Spacer(); Text(badge).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).padding(.bottom, 8) }
                 }
             }
             .frame(width: 212, height: 128)
@@ -96,3 +96,14 @@ private struct WindowTile: View {
     }
 }
 
+
+private extension SwitcherWindow {
+    /// A word under the icon for windows that have no live preview.
+    var badge: String? {
+        switch place {
+        case .minimised: "Minimised"
+        case .hidden: "Hidden"
+        case .here, .otherSpace: nil
+        }
+    }
+}
