@@ -23,8 +23,8 @@ final class SwitcherController: ObservableObject {
 
     // MARK: Tile and grid sizes, shared with the view
     static let tileWidth: CGFloat = 236
-    static let tileHeight: CGFloat = 200
-    static let spacing: CGFloat = 8
+    static let tileHeight: CGFloat = 196
+    static let spacing: CGFloat = 12
     static let padding: CGFloat = 20
 
     func open(backwards: Bool) {
@@ -109,12 +109,8 @@ final class SwitcherController: ObservableObject {
         self.panel = panel
         let host = NSHostingView(rootView: SwitcherView(controller: self, columns: columns, scrolls: fullHeight > height))
         host.frame = NSRect(x: 0, y: 0, width: width, height: height)
-        // Clear Liquid Glass, the most transparent variant, drawn by AppKit's native glass view.
-        let glass = NSGlassEffectView(frame: host.frame)
-        glass.style = .clear
-        glass.cornerRadius = 22
-        glass.contentView = host
-        panel.contentView = glass
+        // No panel behind the tiles: each tile draws its own glass, as Control Centre does.
+        panel.contentView = host
         let visible = screen.visibleFrame
         panel.setFrame(NSRect(x: visible.midX - width / 2, y: visible.midY - height / 2, width: width, height: height), display: true)
         panel.orderFrontRegardless()
@@ -161,7 +157,7 @@ final class SwitcherPanel: NSPanel {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         isOpaque = false
         backgroundColor = .clear
-        hasShadow = true
+        hasShadow = false
         appearance = NSAppearance(named: .darkAqua)
         level = .popUpMenu
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
