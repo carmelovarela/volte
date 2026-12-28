@@ -4,15 +4,16 @@ A minimal Cmd+Tab replacement for macOS that switches between individual windows
 
 Named after *volte-face*: a quick turn.
 
-## Scope for v1
+## How it works (v1)
 
-- Hold Cmd and press Tab to show the switcher
-- Every open window listed with a preview
-- Tab cycles through them; releasing Cmd switches to the selected window
+- Hold Option and press Tab to show the switcher; Tab again moves on, Shift+Tab goes back
+- Arrow keys move around the grid, Return or releasing Option switches, Esc cancels
+- Every window on the current Space, across all screens, as a grid of live previews on a Liquid Glass panel, with its title and app name
+- Minimised windows are included at the end, and switching to one un-minimises it
+- Hover a tile to select it, click it to switch
+- Menu bar item "V": permission status and "Show switcher"
 
-## Status
-
-App shell only: a menu bar app (no Dock icon) that checks and requests the two permissions it needs.
+Option+Tab for now, so it doesn't fight the system's Cmd+Tab while it's being tested.
 
 ## Permissions
 

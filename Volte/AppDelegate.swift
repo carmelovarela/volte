@@ -1,8 +1,14 @@
 import AppKit
 
-/// Menu bar shell: shows permission status and quits. The switcher itself comes next.
+/// Menu bar app: owns the switcher and the keyboard hook, and shows permission status.
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
+    private let controller = SwitcherController()
+    private lazy var hotkey = HotkeyMonitor(controller: controller)
+    private var permissionTimer: Timer?
+
+    private let shortcutItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let accessibilityItem = NSMenuItem(title: "", action: #selector(requestAccessibility), keyEquivalent: "")
     private let screenItem = NSMenuItem(title: "", action: #selector(requestScreenRecording), keyEquivalent: "")
 
@@ -13,6 +19,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         menu.delegate = self
         menu.addItem(NSMenuItem(title: "Volte", action: nil, keyEquivalent: ""))
+        menu.addItem(shortcutItem)
+        let preview = NSMenuItem(title: "Show switcher", action: #selector(showSwitcher), keyEquivalent: "")
+        preview.target = self
+        menu.addItem(preview)
         menu.addItem(.separator())
         accessibilityItem.target = self
         screenItem.target = self
@@ -21,12 +31,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit Volte", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         statusItem.menu = menu
-        refreshPermissionItems()
+
+        startHotkeyWhenAllowed()
+        refreshItems()
+
+        // For testing: `open Volte.app --args --show-switcher` opens the switcher at launch.
+        if CommandLine.arguments.contains("--show-switcher") { showSwitcher() }
     }
 
-    private func refreshPermissionItems() {
+    /// The event tap needs Accessibility; keep trying until it is granted.
+    private func startHotkeyWhenAllowed() {
+        if Permissions.accessibility, hotkey.start() { return }
+        permissionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] timer in
+            Task { @MainActor in
+                guard let self else { return }
+                if Permissions.accessibility, self.hotkey.start() { timer.invalidate(); self.refreshItems() }
+            }
+        }
+    }
+
+    private func refreshItems() {
+        shortcutItem.title = hotkey.isRunning ? "Option+Tab is on" : "Option+Tab waits for Accessibility"
         accessibilityItem.title = Permissions.accessibility ? "Accessibility: granted" : "Grant Accessibility…"
-        screenItem.title = Permissions.screenRecording ? "Screen Recording: granted" : "Grant Screen Recording…"
+        screenItem.title = Permissions.screenRecording ? "Screen Recording: granted" : "Grant Screen Recording… (for previews)"
+    }
+
+    /// Opens the switcher without the shortcut; Esc or a click outside closes it, a click on a tile switches.
+    @objc private func showSwitcher() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [controller] in controller.open(backwards: false) }
     }
 
     @objc private func requestAccessibility() { Permissions.requestAccessibility() }
@@ -34,5 +66,5 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 extension AppDelegate: NSMenuDelegate {
-    func menuWillOpen(_ menu: NSMenu) { refreshPermissionItems() }
+    func menuWillOpen(_ menu: NSMenu) { refreshItems() }
 }
