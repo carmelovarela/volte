@@ -30,6 +30,20 @@ enum Settings {
     static let glassDarknessKey = "glassDarkness"
     /// How much to darken the glass, 0 (none: it takes on the brightness of what's behind, like Control Centre)
     /// to 0.6. Set with the slider in the menu.
+    /// The selected tile's colour: "accent" (the Mac's accent colour) or one of `highlightChoices`.
+    static let highlightKey = "highlight"
+    static let highlightChoices: [(id: String, name: String, color: NSColor)] = [
+        ("accent", "Accent colour", .controlAccentColor), ("blue", "Blue", .systemBlue), ("purple", "Purple", .systemPurple),
+        ("pink", "Pink", .systemPink), ("red", "Red", .systemRed), ("orange", "Orange", .systemOrange),
+        ("yellow", "Yellow", .systemYellow), ("green", "Green", .systemGreen), ("graphite", "Graphite", .systemGray),
+        ("white", "White", .white),
+    ]
+    static var highlight: String {
+        get { UserDefaults.standard.string(forKey: highlightKey) ?? "accent" }
+        set { UserDefaults.standard.set(newValue, forKey: highlightKey) }
+    }
+    static var highlightColor: NSColor { highlightChoices.first { $0.id == highlight }?.color ?? .controlAccentColor }
+
     static let glassFrostKey = "glassFrost"
     /// How frosted the glass is, 0 (clear: the desktop shows through, bent at the edges) to 1 (frosted like
     /// Control Centre). Set with the Frost slider in the menu.

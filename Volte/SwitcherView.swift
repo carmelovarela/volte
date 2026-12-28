@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The grid of window tiles (Rev 1, option A on the design canvas). Like Control Centre, each tile is its own
-/// piece of Liquid Glass floating over the desktop, with the selected one tinted in the accent colour.
+/// piece of Liquid Glass floating over the desktop, with the selected one tinted in the colour picked in the menu.
 struct SwitcherView: View {
     @ObservedObject var controller: SwitcherController
     let columns: Int
@@ -56,6 +56,14 @@ private struct WindowTile: View {
     let preview: NSImage?
     let isSelected: Bool
 
+    /// A white selection is a neutral lift that follows the glass: faint on clear glass, stronger as Frost
+    /// and Darkness go up, so it always stands out without washing out the white text.
+    private var selectionOpacity: Double {
+        guard isSelected else { return 0 }
+        guard Settings.highlight == "white" else { return 0.42 }
+        return 0.16 + 0.14 * Settings.glassFrost + 0.4 * Settings.glassDarkness
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             ZStack {
@@ -81,7 +89,8 @@ private struct WindowTile: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(window.title).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.tail)
                     if Settings.showAppNames {
-                        Text(window.appName).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
+                        Text(window.appName).font(.system(size: 11, weight: .medium)).lineLimit(1)
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
@@ -90,8 +99,8 @@ private struct WindowTile: View {
         .padding(12)
         .frame(width: SwitcherController.tileWidth, height: SwitcherController.tileHeight)
         // Glass tints are dropped in a window that never takes focus, so the selection is a see-through
-        // accent fill inside the glass instead.
-        .background(Color(nsColor: .controlAccentColor).opacity(isSelected ? 0.42 : 0),
+        // colour fill inside the glass instead, in the colour picked in the menu.
+        .background(Color(nsColor: Settings.highlightColor).opacity(selectionOpacity),
                     in: RoundedRectangle(cornerRadius: 30, style: .continuous))
         .modifier(TileGlass(shape: RoundedRectangle(cornerRadius: 30, style: .continuous)))
         .contentShape(RoundedRectangle(cornerRadius: 30, style: .continuous))

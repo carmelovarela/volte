@@ -85,7 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let menu = NSMenu()
             buildMenu(menu)
             for item in menu.items {
-                print(item.isSeparatorItem ? "---" : item.view != nil ? "  \(item.title): slider at \((item.view?.subviews.compactMap { $0 as? NSSlider }.first?.doubleValue ?? 0))" : item.isSectionHeader ? "[\(item.title)]" : "\(item.state == .on ? "✓" : " ") \(item.title)\(item.keyEquivalent.isEmpty ? "" : "  ⌘" + item.keyEquivalent.uppercased())")
+                print(item.isSeparatorItem ? "---" : item.view != nil ? item.title == "Highlight" ? "  Highlight: \(Settings.highlight)" : "  \(item.title): slider at \((item.view?.subviews.compactMap { $0 as? NSSlider }.first?.doubleValue ?? 0))" : item.isSectionHeader ? "[\(item.title)]" : "\(item.state == .on ? "✓" : " ") \(item.title)\(item.keyEquivalent.isEmpty ? "" : "  ⌘" + item.keyEquivalent.uppercased())")
             }
             exit(0)
         }
@@ -146,6 +146,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         menu.addItem(sliderItem("Frost", value: Settings.glassFrost, max: 1, low: "drop", high: "snowflake", #selector(frostChanged(_:))))
         menu.addItem(sliderItem("Darkness", value: Settings.glassDarkness, max: 0.6, low: "sun.max", high: "moon", #selector(darknessChanged(_:))))
+        menu.addItem(highlightItem())
         menu.addItem(.separator())
         if !Permissions.accessibility || !Permissions.screenRecording {
             menu.addItem(.sectionHeader(title: "Needs your OK"))
@@ -177,6 +178,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         [label, lowIcon, highIcon, slider].forEach(view.addSubview)
         item.view = view
         return item
+    }
+
+    /// "Highlight", then a row of colour dots like System Settings' accent colours; the picked one has a ring.
+    private func highlightItem() -> NSMenuItem {
+        let item = NSMenuItem()
+        item.title = "Highlight"
+        let choices = Settings.highlightChoices
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: 240, height: 52))
+        let label = NSTextField(labelWithString: "Highlight")
+        label.font = .menuFont(ofSize: 0)
+        label.frame = NSRect(x: 20, y: 30, width: 200, height: 18)
+        view.addSubview(label)
+        let size: CGFloat = 16, gap: CGFloat = 4.4
+        for (i, choice) in choices.enumerated() {
+            let dot = HighlightDot(frame: NSRect(x: 20 + CGFloat(i) * (size + gap), y: 6, width: size, height: size))
+            dot.color = choice.id == "accent" ? nil : choice.color
+            dot.picked = choice.id == Settings.highlight
+            dot.toolTip = choice.name
+            dot.setAccessibilityLabel(choice.name)
+            dot.target = self
+            dot.action = #selector(highlightPicked(_:))
+            dot.identifier = NSUserInterfaceItemIdentifier(choice.id)
+            view.addSubview(dot)
+        }
+        item.view = view
+        return item
+    }
+
+    @objc private func highlightPicked(_ sender: NSControl) {
+        guard let id = sender.identifier?.rawValue else { return }
+        Settings.highlight = id
+        sender.superview?.subviews.compactMap { $0 as? HighlightDot }.forEach { $0.picked = $0.identifier?.rawValue == id }
     }
 
     @objc private func frostChanged(_ sender: NSSlider) { Settings.glassFrost = sender.doubleValue }
@@ -231,4 +264,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 extension AppDelegate: NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) { buildMenu(menu) }
+}
+
+/// One colour dot in the menu's Highlight row. No colour means the Mac's accent colour, drawn as a rainbow ring.
+final class HighlightDot: NSControl {
+    var color: NSColor?
+    var picked = false { didSet { needsDisplay = true } }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let inner = bounds.insetBy(dx: 2.5, dy: 2.5)
+        if let color {
+            color.setFill()
+            NSBezierPath(ovalIn: inner).fill()
+            NSColor.black.withAlphaComponent(0.15).setStroke()
+            NSBezierPath(ovalIn: inner.insetBy(dx: 0.25, dy: 0.25)).stroke()
+        } else {
+            let colours: [NSColor] = [.systemRed, .systemOrange, .systemYellow, .systemGreen, .systemBlue, .systemPurple, .systemPink]
+            let centre = NSPoint(x: inner.midX, y: inner.midY), r = inner.width / 2
+            for (i, c) in colours.enumerated() {
+                let path = NSBezierPath()
+                path.move(to: centre)
+                path.appendArc(withCenter: centre, radius: r, startAngle: CGFloat(i) * 360 / 7, endAngle: CGFloat(i + 1) * 360 / 7)
+                path.close()
+                c.setFill(); path.fill()
+            }
+        }
+        if picked {
+            NSColor.labelColor.setStroke()
+            let ring = NSBezierPath(ovalIn: bounds.insetBy(dx: 0.75, dy: 0.75))
+            ring.lineWidth = 1.5
+            ring.stroke()
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) { sendAction(action, to: target) }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
